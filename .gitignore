@@ -1,0 +1,4 @@
+/target
+/.workbuddy
+.DS_Store
+*.log

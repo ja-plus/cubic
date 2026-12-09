@@ -1,0 +1,54 @@
+[package]
+name = "dockerc"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Cross-platform Docker desktop GUI built with Rust and CPUI"
+authors = ["japlus"]
+license = "Apache-2.0"
+repository = "https://github.com/japlus/dockerc"
+homepage = "https://github.com/japlus/dockerc"
+
+[package.metadata.packager]
+product-name = "DockRC"
+identifier = "dev.japlus.dockerc"
+description = "A lightweight cross-platform Docker desktop manager."
+long-description = """
+DockRC is a native Docker desktop GUI built with Rust and CPUI. It manages containers,
+images, networks, volumes, Compose projects and image builds through the Docker Engine API.
+"""
+authors = ["japlus"]
+category = "Utility"
+icons = [
+  "icons/128x128.png", "icons/256x256.png", "icons/512x512.png",
+  "icons/icon.icns", "icons/icon.ico",
+]
+before-packaging-command = "cargo build --release"
+
+[package.metadata.packager.macos]
+minimum-system-version = "13.0"
+
+[package.metadata.packager.deb]
+package-name = "dockerc"
+depends = [
+  "libx11-6", "libx11-xcb1", "libxcb1", "libxkbcommon0",
+  "libxkbcommon-x11-0", "libwayland-client0", "fontconfig",
+]
+
+[dependencies]
+bollard = "0.22.0"
+bytes = "1"
+cpui = "0.2.0"
+futures-util = "0.3"
+tar = "0.4"
+walkdir = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "sync", "time", "io-util", "net"] }
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+strip = true
