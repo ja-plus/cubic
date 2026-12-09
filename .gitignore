@@ -2,3 +2,4 @@
 /.workbuddy
 .DS_Store
 *.log
+*.bundle
