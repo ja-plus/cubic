@@ -10,11 +10,12 @@ repository = "https://github.com/ja-plus/cubic"
 homepage = "https://github.com/ja-plus/cubic"
 
 [package.metadata.packager]
-product-name = "cubic"
+# The name the installed app shows in launchers; the binary stays `cubic`.
+product-name = "Cubic"
 identifier = "dev.japlus.cubic"
 description = "A lightweight cross-platform Docker desktop manager."
 long-description = """
-cubic is a native Docker desktop GUI built with Rust and CPUI. It manages containers,
+Cubic is a native Docker desktop GUI built with Rust and CPUI. It manages containers,
 images, networks, volumes, Compose projects and image builds through the Docker Engine API.
 """
 authors = ["japlus"]
@@ -45,6 +46,10 @@ walkdir = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "macros", "sync", "time", "io-util", "net"] }
+
+[dev-dependencies]
+# For the PNG the offscreen example writes; the app itself draws through cpui.
+cpui-render = "0.2.0"
 
 [profile.dev.package."*"]
 opt-level = 1

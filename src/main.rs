@@ -7,7 +7,7 @@ use cubic::ui::CubicApp;
 fn main() -> Result<(), cpui::Error> {
     let config = AppConfig::load();
     let size = clamp_window_size(config.window_size.unwrap_or(DEFAULT_WINDOW_SIZE), None);
-    let mut options = Options::new("cubic · Docker Manager")
+    let mut options = Options::new("Cubic · Docker Manager")
         .size(size.0, size.1)
         .min_size(MIN_WINDOW_SIZE.0, MIN_WINDOW_SIZE.1)
         .centered()

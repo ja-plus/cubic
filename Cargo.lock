@@ -685,6 +685,7 @@ dependencies = [
  "bollard",
  "bytes",
  "cpui",
+ "cpui-render",
  "futures-util",
  "serde",
  "serde_json",
