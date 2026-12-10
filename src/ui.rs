@@ -900,13 +900,11 @@ impl CubicApp {
 
     /// Keep refresh beside the filter, even when there is a query to clear.
     fn list_filter(&mut self, ui: &mut Ui<'_>) {
-        // Leave room for the image table's five actions at the minimum window width.
-        let width = if self.page == Page::Images { 156 } else { 220 };
         if ui
             .text_input(&mut self.search)
             .placeholder(Self::filter_hint(self.page))
             .clearable()
-            .w(width)
+            .w(220)
             .changed()
         {
             // The page title has already drawn its result count for this frame.
