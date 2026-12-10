@@ -390,34 +390,42 @@ impl DockApp {
     }
 
     fn sidebar(&mut self, ui: &mut Ui<'_>) {
-        ui.column().w(184).h_fill().p(10).gap(2).children(|ui| {
-            ui.sidebar_label("引擎");
-            ui.sidebar_item(&mut self.page, Page::Overview, "概览")
-                .icon(IconName::Info);
-            ui.sidebar_label("资源");
-            ui.sidebar_item(&mut self.page, Page::Containers, "容器")
-                .icon(IconName::Containers)
-                .badge(self.containers.len());
-            ui.sidebar_item(&mut self.page, Page::Images, "镜像")
-                .icon(IconName::Layers)
-                .badge(self.images.len());
-            ui.sidebar_item(&mut self.page, Page::Networks, "网络")
-                .icon(IconName::Globe)
-                .badge(self.networks.len());
-            ui.sidebar_item(&mut self.page, Page::Volumes, "数据卷")
-                .icon(IconName::Database)
-                .badge(self.volumes.len());
-            ui.sidebar_item(&mut self.page, Page::Compose, "Compose")
-                .icon(IconName::Package)
-                .badge(self.compose_projects.len());
-            ui.sidebar_item(&mut self.page, Page::Build, "构建镜像")
-                .icon(IconName::Code);
-            ui.sidebar_label("诊断");
-            ui.sidebar_item(&mut self.page, Page::Events, "事件")
-                .icon(IconName::Clock);
-            ui.spacer();
-            ui.sidebar_item(&mut self.page, Page::Settings, "设置")
-                .icon(IconName::Settings);
+        ui.scroll().w(184).h_fill().children(|ui| {
+            ui.column()
+                .w(184)
+                .h_fill()
+                .min_h(420)
+                .p(10)
+                .gap(2)
+                .children(|ui| {
+                    ui.sidebar_label("引擎");
+                    ui.sidebar_item(&mut self.page, Page::Overview, "概览")
+                        .icon(IconName::Info);
+                    ui.sidebar_label("资源");
+                    ui.sidebar_item(&mut self.page, Page::Containers, "容器")
+                        .icon(IconName::Containers)
+                        .badge(self.containers.len());
+                    ui.sidebar_item(&mut self.page, Page::Images, "镜像")
+                        .icon(IconName::Layers)
+                        .badge(self.images.len());
+                    ui.sidebar_item(&mut self.page, Page::Networks, "网络")
+                        .icon(IconName::Globe)
+                        .badge(self.networks.len());
+                    ui.sidebar_item(&mut self.page, Page::Volumes, "数据卷")
+                        .icon(IconName::Database)
+                        .badge(self.volumes.len());
+                    ui.sidebar_item(&mut self.page, Page::Compose, "Compose")
+                        .icon(IconName::Package)
+                        .badge(self.compose_projects.len());
+                    ui.sidebar_item(&mut self.page, Page::Build, "构建镜像")
+                        .icon(IconName::Code);
+                    ui.sidebar_label("诊断");
+                    ui.sidebar_item(&mut self.page, Page::Events, "事件")
+                        .icon(IconName::Clock);
+                    ui.spacer();
+                    ui.sidebar_item(&mut self.page, Page::Settings, "设置")
+                        .icon(IconName::Settings);
+                });
         });
     }
 
@@ -440,7 +448,7 @@ impl DockApp {
     }
 
     fn overview_page(&mut self, ui: &mut Ui<'_>) {
-        ui.column().w_fill().h_fill().p(16).gap(12).children(|ui| {
+        ui.column().w_fill().p(16).gap(12).children(|ui| {
             ui.heading("Docker 概览");
             ui.grid(220).gap(12).children(|ui| {
                 let cards = [
@@ -1088,7 +1096,7 @@ impl DockApp {
     }
 
     fn settings_page(&mut self, ui: &mut Ui<'_>) {
-        ui.column().w_fill().h_fill().p(16).gap(12).children(|ui| {
+        ui.column().w_fill().p(16).gap(12).children(|ui| {
             ui.heading("设置与维护");
             ui.card().children(|ui| {
                 ui.text("外观").font_bold();
@@ -1773,7 +1781,11 @@ impl App for DockApp {
                 ui.separator();
                 ui.column().w_fill().h_fill().children(|ui| {
                     match self.page {
-                        Page::Overview => self.overview_page(ui),
+                        Page::Overview => ui
+                            .scroll()
+                            .w_fill()
+                            .h_fill()
+                            .children(|ui| self.overview_page(ui)),
                         Page::Containers => self.containers_page(ui),
                         Page::Images => self.images_page(ui),
                         Page::Networks => self.networks_page(ui),
@@ -1781,7 +1793,11 @@ impl App for DockApp {
                         Page::Compose => self.compose_page(ui),
                         Page::Build => self.build_page(ui),
                         Page::Events => self.events_page(ui),
-                        Page::Settings => self.settings_page(ui),
+                        Page::Settings => ui
+                            .scroll()
+                            .w_fill()
+                            .h_fill()
+                            .children(|ui| self.settings_page(ui)),
                     };
                 });
                 self.status_bar(ui);
