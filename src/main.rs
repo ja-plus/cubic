@@ -1,18 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use cpui::{Bitmap, Options};
-use dockerc::config::AppConfig;
-use dockerc::ui::DockApp;
+use cubic::config::{AppConfig, DEFAULT_WINDOW_SIZE, MIN_WINDOW_SIZE, clamp_window_size};
+use cubic::ui::CubicApp;
 
 fn main() -> Result<(), cpui::Error> {
     let config = AppConfig::load();
-    let mut options = Options::new("DockRC · Docker Manager")
-        .size(1280, 800)
-        .min_size(960, 600)
+    let size = clamp_window_size(config.window_size.unwrap_or(DEFAULT_WINDOW_SIZE), None);
+    let mut options = Options::new("cubic · Docker Manager")
+        .size(size.0, size.1)
+        .min_size(MIN_WINDOW_SIZE.0, MIN_WINDOW_SIZE.1)
         .centered()
         .appearance(config.theme.appearance());
     if let Ok(icon) = Bitmap::from_png(include_bytes!("../icons/window.png")) {
         options = options.icon(icon);
     }
-    cpui::run(options, DockApp::default())
+    cpui::run(options, CubicApp::default())
 }

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#45aaf5"/>
+      <stop offset="1" stop-color="#1363d6"/>
+    </linearGradient>
+    <linearGradient id="box" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e4f0ff"/>
+    </linearGradient>
+    <clipPath id="plateClip">
+      <rect x="0" y="0" width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#plateClip)">
+    <!-- 底板 -->
+    <rect x="0" y="0" width="512" height="512" fill="url(#plate)"/>
+    <!-- 顶部高光 -->
+    <ellipse cx="256" cy="-30" rx="340" ry="200" fill="#ffffff" opacity="0.10"/>
+
+    <!-- 集装箱堆 -->
+    <g fill="url(#box)">
+      <rect x="196" y="224" width="46" height="42" rx="7"/>
+      <rect x="250" y="224" width="46" height="42" rx="7"/>
+      <rect x="304" y="224" width="46" height="42" rx="7"/>
+      <rect x="358" y="224" width="46" height="42" rx="7"/>
+      <rect x="223" y="174" width="46" height="42" rx="7"/>
+      <rect x="277" y="174" width="46" height="42" rx="7"/>
+      <rect x="331" y="174" width="46" height="42" rx="7"/>
+      <rect x="250" y="124" width="46" height="42" rx="7"/>
+      <rect x="304" y="124" width="46" height="42" rx="7"/>
+    </g>
+
+    <!-- 尾柄：从身体内部伸出，向上弯曲 -->
+    <path d="M 250 330 C 190 330 134 292 128 218"
+          fill="none" stroke="#ffffff" stroke-width="54" stroke-linecap="round"/>
+
+    <!-- 尾鳍两叶 -->
+    <path fill="#ffffff" d="M 128 240 C 92 234 56 202 50 154 C 90 154 120 180 128 212 Z"/>
+    <path fill="#ffffff" d="M 128 240 C 164 234 200 202 206 154 C 166 154 136 180 128 212 Z"/>
+
+    <!-- 鲸鱼身体 -->
+    <path fill="#ffffff" d="M 150 266 H 394 C 430 266 454 290 454 318 C 454 348 430 372 394 372 H 262 C 218 372 186 352 170 318 C 160 300 150 282 150 266 Z"/>
+
+    <!-- 眼睛 -->
+    <circle cx="416" cy="312" r="9" fill="#1363d6"/>
+
+    <!-- 水波 -->
+    <path d="M 70 408 Q 105 392 140 408 T 210 408 T 280 408 T 350 408 T 420 408 T 490 408"
+          fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" opacity="0.32"/>
+    <path d="M 110 444 Q 145 430 180 444 T 250 444 T 320 444 T 390 444 T 460 444"
+          fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" opacity="0.18"/>
+  </g>
+</svg>

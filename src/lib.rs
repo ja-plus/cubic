@@ -1,4 +1,4 @@
-//! Core library for the dockerc desktop application.
+//! Core library for the cubic desktop application.
 
 // cpui's immediate-mode closures read better with explicit nested guards.
 #![allow(clippy::collapsible_if)]

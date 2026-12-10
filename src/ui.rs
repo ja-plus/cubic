@@ -1,13 +1,27 @@
-//! CPUI user interface for dockerc.
+//! CPUI user interface for cubic.
 
-use crate::config::{AppConfig, ThemeMode};
+use crate::config::{AppConfig, ThemeMode, clamp_window_size};
 use crate::engine::EngineHandle;
 use crate::models::*;
-use cpui::{App, FileDialog, IconName, Ui};
+use cpui::{App, Bitmap, Color, FileDialog, IconName, Tone, Ui};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::Receiver;
+use std::sync::{OnceLock, mpsc::Receiver};
 use std::time::{Duration, Instant};
+
+/// Docker's blue, as the accent of both themes.
+const ACCENT_LIGHT: u32 = 0x0284c7;
+const ACCENT_DARK: u32 = 0x38bdf8;
+/// The logo of the sidebar, decoded once.
+static LOGO: OnceLock<Option<Bitmap>> = OnceLock::new();
+
+fn logo() -> Option<&'static Bitmap> {
+    LOGO.get_or_init(|| Bitmap::from_png(include_bytes!("../icons/128x128.png")).ok())
+        .as_ref()
+}
+
+/// How long the window size has to hold still before it is written to the settings file.
+const SIZE_SETTLE: Duration = Duration::from_millis(600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -48,7 +62,7 @@ enum ConfirmAction {
     Prune(PruneTarget),
 }
 
-pub struct DockApp {
+pub struct CubicApp {
     config: AppConfig,
     engine: Option<EngineHandle>,
     events: Option<Receiver<EngineEvent>>,
@@ -102,9 +116,13 @@ pub struct DockApp {
     build_no_cache: bool,
     refresh_pending: bool,
     last_auto_refresh: Instant,
+
+    /// The window size last seen, and when it last changed.
+    window_size: (f32, f32),
+    window_size_changed: Option<Instant>,
 }
 
-impl Default for DockApp {
+impl Default for CubicApp {
     fn default() -> Self {
         let config = AppConfig::load();
         Self {
@@ -159,11 +177,13 @@ impl Default for DockApp {
             build_no_cache: false,
             refresh_pending: false,
             last_auto_refresh: Instant::now(),
+            window_size: (0.0, 0.0),
+            window_size_changed: None,
         }
     }
 }
 
-impl DockApp {
+impl CubicApp {
     fn ensure_engine(&mut self, ui: &mut Ui<'_>) {
         if self.engine.is_none() {
             let (engine, events) = EngineHandle::start(ui.waker());
@@ -183,6 +203,90 @@ impl DockApp {
         if let Err(error) = self.config.save() {
             self.status = format!("保存设置失败：{error}");
         }
+    }
+
+    /// Remembers the window size the user left the window at.
+    ///
+    /// Resizing draws frames continuously, so the size is written only once it has held still for
+    /// [`SIZE_SETTLE`]; a maximized window's size is not saved, as it is the screen's, not theirs.
+    fn remember_window_size(&mut self, ui: &mut Ui<'_>) {
+        let size = ui.window_size();
+        if size == self.window_size {
+            if let Some(changed) = self.window_size_changed
+                && changed.elapsed() >= SIZE_SETTLE
+            {
+                self.window_size_changed = None;
+                let size = clamp_window_size(size, None);
+                if !ui.window_maximized() && self.config.window_size != Some(size) {
+                    self.config.window_size = Some(size);
+                    self.save_config();
+                }
+            } else if self.window_size_changed.is_some() {
+                ui.request_repaint_after(SIZE_SETTLE);
+            }
+            return;
+        }
+        self.window_size = size;
+        // The first frame reports the size the window opened at; that is not a resize.
+        self.window_size_changed = Some(Instant::now());
+    }
+
+    /// A page title with its subtitle, and the actions of the page at the right.
+    fn page_header(
+        &mut self,
+        ui: &mut Ui<'_>,
+        title: &str,
+        subtitle: &str,
+        actions: impl FnOnce(&mut Self, &mut Ui<'_>),
+    ) {
+        ui.row().w_fill().items_center().gap(12).children(|ui| {
+            ui.column().gap(2).children(|ui| {
+                ui.heading(title);
+                ui.text(subtitle).text_sm().muted();
+            });
+            ui.spacer();
+            actions(self, ui);
+        });
+    }
+
+    /// A labelled figure for the overview: a tinted icon, the caption and the value.
+    fn stat_card(
+        ui: &mut Ui<'_>,
+        label: &str,
+        value: impl std::fmt::Display,
+        icon: IconName,
+        color: Color,
+    ) {
+        ui.card().p(14).gap(10).children(|ui| {
+            ui.row().w_fill().gap(8).children(|ui| {
+                ui.row()
+                    .size(26, 26)
+                    .center()
+                    .rounded(7)
+                    .bg(color.alpha(0.12))
+                    .children(|ui| {
+                        ui.icon(icon).size(15).text_color(color);
+                    });
+                ui.text(label).text_sm().muted();
+            });
+            ui.title(value);
+        });
+    }
+
+    /// A coloured badge for a container's state.
+    fn state_badge(ui: &mut Ui<'_>, state: &str) {
+        let (label, tone) = match state {
+            "running" => ("运行中", Tone::Success),
+            "paused" => ("已暂停", Tone::Warning),
+            "restarting" => ("重启中", Tone::Accent),
+            "removing" => ("删除中", Tone::Danger),
+            "created" => ("已创建", Tone::Accent),
+            "dead" => ("已失效", Tone::Danger),
+            "exited" => ("已停止", Tone::Neutral),
+            "" => ("-", Tone::Neutral),
+            other => (other, Tone::Neutral),
+        };
+        ui.badge(label).tone(tone);
     }
 
     fn refresh(&self) {
@@ -375,69 +479,103 @@ impl DockApp {
     }
 
     fn top_bar(&mut self, ui: &mut Ui<'_>) {
-        ui.row().w_fill().gap(8).children(|ui| {
-            ui.icon(IconName::Containers);
-            ui.heading("DockRC");
-            ui.text(format_args!("v0.1.0")).muted();
-            ui.spacer();
-            ui.text_input(&mut self.search)
-                .placeholder("搜索当前列表（名称 / 镜像 / ID）")
-                .w(280);
-            if ui.button("刷新").icon(IconName::Refresh).clicked() {
-                self.refresh();
-            }
-        });
+        let theme = ui.theme();
+        ui.row()
+            .w_fill()
+            .px(16)
+            .py(8)
+            .gap(8)
+            .bg(theme.surface)
+            .children(|ui| {
+                ui.text_input(&mut self.search)
+                    .placeholder("搜索当前列表（名称 / 镜像 / ID）")
+                    .w(320);
+                ui.spacer();
+                if ui
+                    .button("刷新")
+                    .icon(IconName::Refresh)
+                    .outline()
+                    .clicked()
+                {
+                    self.refresh();
+                }
+            });
     }
 
     fn sidebar(&mut self, ui: &mut Ui<'_>) {
-        ui.scroll().w(184).h_fill().children(|ui| {
-            ui.column()
-                .w(184)
-                .h_fill()
-                .min_h(420)
-                .p(10)
-                .gap(2)
-                .children(|ui| {
-                    ui.sidebar_label("引擎");
-                    ui.sidebar_item(&mut self.page, Page::Overview, "概览")
-                        .icon(IconName::Info);
-                    ui.sidebar_label("资源");
-                    ui.sidebar_item(&mut self.page, Page::Containers, "容器")
-                        .icon(IconName::Containers)
-                        .badge(self.containers.len());
-                    ui.sidebar_item(&mut self.page, Page::Images, "镜像")
-                        .icon(IconName::Layers)
-                        .badge(self.images.len());
-                    ui.sidebar_item(&mut self.page, Page::Networks, "网络")
-                        .icon(IconName::Globe)
-                        .badge(self.networks.len());
-                    ui.sidebar_item(&mut self.page, Page::Volumes, "数据卷")
-                        .icon(IconName::Database)
-                        .badge(self.volumes.len());
-                    ui.sidebar_item(&mut self.page, Page::Compose, "Compose")
-                        .icon(IconName::Package)
-                        .badge(self.compose_projects.len());
-                    ui.sidebar_item(&mut self.page, Page::Build, "构建镜像")
-                        .icon(IconName::Code);
-                    ui.sidebar_label("诊断");
-                    ui.sidebar_item(&mut self.page, Page::Events, "事件")
-                        .icon(IconName::Clock);
-                    ui.spacer();
-                    ui.sidebar_item(&mut self.page, Page::Settings, "设置")
-                        .icon(IconName::Settings);
+        let theme = ui.theme();
+        ui.column().w(208).h_fill().bg(theme.muted).children(|ui| {
+            // Brand: the whale logo, the name and the version.
+            ui.row().w_fill().px(14).py(12).gap(10).children(|ui| {
+                if let Some(logo) = logo() {
+                    ui.image(logo).size(30, 30).alt("cubic");
+                }
+                ui.column().gap(0).children(|ui| {
+                    ui.text("cubic").font_bold().text_size(15.0);
+                    ui.text("Docker Manager").text_sm().muted();
                 });
+            });
+            ui.separator();
+            ui.column().w_fill().p(10).gap(2).children(|ui| {
+                ui.sidebar_label("引擎");
+                ui.sidebar_item(&mut self.page, Page::Overview, "概览")
+                    .icon(IconName::Info);
+                ui.sidebar_label("资源");
+                ui.sidebar_item(&mut self.page, Page::Containers, "容器")
+                    .icon(IconName::Containers)
+                    .badge(self.containers.len());
+                ui.sidebar_item(&mut self.page, Page::Images, "镜像")
+                    .icon(IconName::Layers)
+                    .badge(self.images.len());
+                ui.sidebar_item(&mut self.page, Page::Networks, "网络")
+                    .icon(IconName::Globe)
+                    .badge(self.networks.len());
+                ui.sidebar_item(&mut self.page, Page::Volumes, "数据卷")
+                    .icon(IconName::Database)
+                    .badge(self.volumes.len());
+                ui.sidebar_item(&mut self.page, Page::Compose, "Compose")
+                    .icon(IconName::Package)
+                    .badge(self.compose_projects.len());
+                ui.sidebar_item(&mut self.page, Page::Build, "构建镜像")
+                    .icon(IconName::Code);
+                ui.sidebar_label("诊断");
+                ui.sidebar_item(&mut self.page, Page::Events, "事件")
+                    .icon(IconName::Clock);
+                ui.spacer();
+            });
+            // Settings stays put at the foot of the sidebar, whatever the window height.
+            ui.separator();
+            ui.column().w_fill().p(10).children(|ui| {
+                ui.sidebar_item(&mut self.page, Page::Settings, "设置")
+                    .icon(IconName::Settings);
+            });
         });
     }
 
     fn status_bar(&self, ui: &mut Ui<'_>) {
+        let theme = ui.theme();
         ui.row()
             .w_fill()
-            .px(12)
-            .py(6)
-            .gap(12)
+            .px(16)
+            .py(7)
+            .gap(8)
+            .bg(theme.surface)
             .text_sm()
             .muted()
             .children(|ui| {
+                // Green while the daemon answers, red once a command has failed.
+                let connected = !self.status.starts_with("错误");
+                ui.icon(if connected {
+                    IconName::Success
+                } else {
+                    IconName::Error
+                })
+                .size(13)
+                .text_color(if connected {
+                    theme.success
+                } else {
+                    theme.danger
+                });
                 ui.text(&self.status);
                 ui.spacer();
                 ui.text(format_args!(
@@ -448,56 +586,109 @@ impl DockApp {
     }
 
     fn overview_page(&mut self, ui: &mut Ui<'_>) {
-        ui.column().w_fill().p(16).gap(12).children(|ui| {
-            ui.heading("Docker 概览");
-            ui.grid(220).gap(12).children(|ui| {
-                let cards = [
-                    ("容器", self.overview.containers, IconName::Containers),
-                    ("运行中", self.overview.running, IconName::Play),
-                    ("暂停", self.overview.paused, IconName::Pause),
-                    ("已停止", self.overview.stopped, IconName::Stop),
-                    ("镜像", self.overview.images, IconName::Layers),
-                ];
-                for (label, value, icon) in cards {
-                    ui.card().children(|ui| {
-                        ui.row().w_fill().gap(8).children(|ui| {
-                            ui.icon(icon);
-                            ui.text(label).muted();
-                        });
-                        ui.title(value);
-                    });
+        let theme = ui.theme();
+        ui.column().w_fill().p(20).gap(16).children(|ui| {
+            let subtitle = format!(
+                "Docker Engine {} · API {} · {}",
+                self.overview.version, self.overview.api_version, self.overview.os
+            );
+            self.page_header(ui, "Docker 概览", &subtitle, |app, ui| {
+                if ui
+                    .button("立即刷新")
+                    .icon(IconName::Refresh)
+                    .outline()
+                    .clicked()
+                {
+                    app.refresh();
+                }
+                if ui
+                    .button("清理无用资源")
+                    .icon(IconName::Trash)
+                    .danger()
+                    .clicked()
+                {
+                    app.confirm = Some(ConfirmAction::Prune(PruneTarget::All));
+                    ui.open_dialog("confirm");
                 }
             });
 
+            ui.grid(168).gap(12).children(|ui| {
+                Self::stat_card(
+                    ui,
+                    "容器",
+                    self.overview.containers,
+                    IconName::Containers,
+                    theme.accent,
+                );
+                Self::stat_card(
+                    ui,
+                    "运行中",
+                    self.overview.running,
+                    IconName::Play,
+                    theme.success,
+                );
+                Self::stat_card(
+                    ui,
+                    "已暂停",
+                    self.overview.paused,
+                    IconName::Pause,
+                    theme.warning,
+                );
+                Self::stat_card(
+                    ui,
+                    "已停止",
+                    self.overview.stopped,
+                    IconName::Stop,
+                    theme.muted_foreground,
+                );
+                Self::stat_card(
+                    ui,
+                    "镜像",
+                    self.overview.images,
+                    IconName::Layers,
+                    Color::hex(0x8b5cf6),
+                );
+                Self::stat_card(
+                    ui,
+                    "网络",
+                    self.overview.networks,
+                    IconName::Globe,
+                    Color::hex(0x0d9488),
+                );
+                Self::stat_card(
+                    ui,
+                    "数据卷",
+                    self.overview.volumes,
+                    IconName::Database,
+                    Color::hex(0xe11d48),
+                );
+                Self::stat_card(
+                    ui,
+                    "Compose",
+                    self.compose_projects.len(),
+                    IconName::Package,
+                    Color::hex(0xf97316),
+                );
+            });
+
             ui.heading("引擎信息");
-            ui.card().children(|ui| {
-                for (key, value) in [
+            ui.card().gap(0).children(|ui| {
+                let rows = [
                     ("版本", self.overview.version.as_str()),
                     ("API", self.overview.api_version.as_str()),
                     ("操作系统", self.overview.os.as_str()),
                     ("内核", self.overview.kernel.as_str()),
                     ("存储驱动", self.overview.storage_driver.as_str()),
-                ] {
-                    ui.row().w_fill().gap(12).children(|ui| {
-                        ui.text(key).muted().w(90);
-                        ui.text(value);
+                ];
+                let last = rows.len() - 1;
+                for (index, (key, value)) in rows.iter().enumerate() {
+                    ui.row().w_fill().py(7).gap(12).children(|ui| {
+                        ui.text(key).muted().w(96);
+                        ui.text(*value).mono();
                     });
-                }
-            });
-
-            ui.row().w_fill().gap(8).children(|ui| {
-                if ui.button("立即刷新").primary().clicked() {
-                    self.refresh();
-                }
-                if ui.button("清理无用资源").danger().clicked() {
-                    self.confirm = Some(ConfirmAction::Prune(PruneTarget::All));
-                    ui.open_dialog("confirm");
-                }
-                if ui.button("容器").clicked() {
-                    self.page = Page::Containers;
-                }
-                if ui.button("镜像").clicked() {
-                    self.page = Page::Images;
+                    if index != last {
+                        ui.separator();
+                    }
                 }
             });
         });
@@ -510,147 +701,166 @@ impl DockApp {
             .position(|&index| Some(index) == self.selected_container);
         let rows = self.containers.clone();
 
-        ui.column().w_fill().h_fill().p(16).gap(10).children(|ui| {
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.heading("容器");
-                ui.badge(format_args!("{} / {}", visible.len(), rows.len()));
-                ui.spacer();
-                if ui.checkbox(&mut self.show_all, "显示全部").changed() {
-                    self.send(EngineCommand::RefreshContainers { all: self.show_all });
+        ui.column().w_fill().h_fill().p(20).gap(14).children(|ui| {
+            let subtitle = format!("显示 {} / {} 个容器", visible.len(), rows.len());
+            self.page_header(ui, "容器", &subtitle, |app, ui| {
+                if ui.checkbox(&mut app.show_all, "显示全部").changed() {
+                    app.send(EngineCommand::RefreshContainers { all: app.show_all });
                 }
-                if ui.button("新建").icon(IconName::Plus).clicked() {
+                if ui.button("新建").icon(IconName::Plus).primary().clicked() {
                     ui.open_dialog("create-container");
                 }
             });
 
-            ui.row().w_fill().gap(6).children(|ui| {
-                let id = self.selected_container().map(|item| item.id.clone());
-                let state = self.selected_container().map(|item| item.state.clone());
-                let running = state.as_deref() == Some("running");
-                let paused = state.as_deref() == Some("paused");
-                let enabled = id.is_some();
-                if ui
-                    .button("启动")
-                    .icon(IconName::Play)
-                    .disabled(!enabled || running)
-                    .clicked()
-                {
-                    if let Some(id) = &id {
-                        self.send(EngineCommand::ContainerAction {
-                            id: id.clone(),
-                            action: ContainerAction::Start,
-                        });
-                    }
-                }
-                if ui
-                    .button("停止")
-                    .icon(IconName::Stop)
-                    .disabled(!enabled || !running)
-                    .clicked()
-                {
-                    if let Some(id) = &id {
-                        self.send(EngineCommand::ContainerAction {
-                            id: id.clone(),
-                            action: ContainerAction::Stop,
-                        });
-                    }
-                }
-                if ui
-                    .button("重启")
-                    .icon(IconName::Refresh)
-                    .disabled(!enabled)
-                    .clicked()
-                {
-                    if let Some(id) = &id {
-                        self.send(EngineCommand::ContainerAction {
-                            id: id.clone(),
-                            action: ContainerAction::Restart,
-                        });
-                    }
-                }
-                if paused {
-                    if ui.button("继续").icon(IconName::Play).clicked() {
+            // The actions of the selected container, grouped by what they do to it.
+            let theme = ui.theme();
+            ui.row()
+                .w_fill()
+                .px(10)
+                .py(8)
+                .gap(6)
+                .bg(theme.muted)
+                .rounded(8)
+                .children(|ui| {
+                    let id = self.selected_container().map(|item| item.id.clone());
+                    let state = self.selected_container().map(|item| item.state.clone());
+                    let running = state.as_deref() == Some("running");
+                    let paused = state.as_deref() == Some("paused");
+                    let enabled = id.is_some();
+                    if ui
+                        .button("启动")
+                        .icon(IconName::Play)
+                        .disabled(!enabled || running)
+                        .clicked()
+                    {
                         if let Some(id) = &id {
                             self.send(EngineCommand::ContainerAction {
                                 id: id.clone(),
-                                action: ContainerAction::Unpause,
+                                action: ContainerAction::Start,
                             });
                         }
                     }
-                } else if ui
-                    .button("暂停")
-                    .icon(IconName::Pause)
-                    .disabled(!enabled || !running)
-                    .clicked()
-                {
-                    if let Some(id) = &id {
-                        self.send(EngineCommand::ContainerAction {
-                            id: id.clone(),
-                            action: ContainerAction::Pause,
-                        });
+                    if ui
+                        .button("停止")
+                        .icon(IconName::Stop)
+                        .disabled(!enabled || !running)
+                        .clicked()
+                    {
+                        if let Some(id) = &id {
+                            self.send(EngineCommand::ContainerAction {
+                                id: id.clone(),
+                                action: ContainerAction::Stop,
+                            });
+                        }
                     }
-                }
-                if ui
-                    .button("日志")
-                    .icon(IconName::FileText)
-                    .disabled(!enabled)
-                    .clicked()
-                {
-                    self.open_container_detail(DetailTab::Logs);
-                }
-                if ui
-                    .button("终端")
-                    .icon(IconName::Terminal)
-                    .disabled(!enabled)
-                    .clicked()
-                {
-                    self.open_container_detail(DetailTab::Terminal);
-                }
-                if ui
-                    .button("详情")
-                    .icon(IconName::Info)
-                    .disabled(!enabled)
-                    .clicked()
-                {
-                    self.open_container_detail(DetailTab::Info);
-                }
-                if ui
-                    .button("删除")
-                    .icon(IconName::Trash)
-                    .danger()
-                    .disabled(!enabled)
-                    .clicked()
-                {
-                    if let Some(item) = self.selected_container() {
-                        self.confirm = Some(ConfirmAction::RemoveContainer {
-                            id: item.id.clone(),
-                            force: item.state == "running",
-                        });
-                        ui.open_dialog("confirm");
+                    if ui
+                        .button("重启")
+                        .icon(IconName::Refresh)
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        if let Some(id) = &id {
+                            self.send(EngineCommand::ContainerAction {
+                                id: id.clone(),
+                                action: ContainerAction::Restart,
+                            });
+                        }
                     }
-                }
-            });
-
-            let columns = [
-                cpui::TableColumn::new("名称").w(180),
-                cpui::TableColumn::new("镜像").w_fill(),
-                cpui::TableColumn::new("状态").w(110),
-                cpui::TableColumn::new("端口").w(180),
-                cpui::TableColumn::new("创建").w(110),
-                cpui::TableColumn::new("ID").w(110),
-            ];
-            ui.table(&columns, visible.len())
-                .h_fill()
-                .selected(&mut selected)
-                .show(|row, index| {
-                    let item = &rows[visible[index]];
-                    row.text(&item.name);
-                    row.text(&item.image).muted();
-                    row.text(&item.state);
-                    row.text(&item.ports).muted();
-                    row.text(relative_time(item.created)).muted();
-                    row.text(short_id(&item.id)).muted();
+                    if paused {
+                        if ui.button("继续").icon(IconName::Play).clicked() {
+                            if let Some(id) = &id {
+                                self.send(EngineCommand::ContainerAction {
+                                    id: id.clone(),
+                                    action: ContainerAction::Unpause,
+                                });
+                            }
+                        }
+                    } else if ui
+                        .button("暂停")
+                        .icon(IconName::Pause)
+                        .disabled(!enabled || !running)
+                        .clicked()
+                    {
+                        if let Some(id) = &id {
+                            self.send(EngineCommand::ContainerAction {
+                                id: id.clone(),
+                                action: ContainerAction::Pause,
+                            });
+                        }
+                    }
+                    ui.vertical_separator();
+                    if ui
+                        .button("日志")
+                        .icon(IconName::FileText)
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.open_container_detail(DetailTab::Logs);
+                    }
+                    if ui
+                        .button("终端")
+                        .icon(IconName::Terminal)
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.open_container_detail(DetailTab::Terminal);
+                    }
+                    if ui
+                        .button("详情")
+                        .icon(IconName::Info)
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.open_container_detail(DetailTab::Info);
+                    }
+                    ui.spacer();
+                    if ui
+                        .button("删除")
+                        .icon(IconName::Trash)
+                        .outline()
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        if let Some(item) = self.selected_container() {
+                            self.confirm = Some(ConfirmAction::RemoveContainer {
+                                id: item.id.clone(),
+                                force: item.state == "running",
+                            });
+                            ui.open_dialog("confirm");
+                        }
+                    }
                 });
+
+            if visible.is_empty() {
+                ui.empty("没有容器")
+                    .icon(IconName::Containers)
+                    .description(if rows.is_empty() {
+                        "还没有容器。点右上角「新建」创建一个。"
+                    } else {
+                        "没有匹配当前筛选条件的容器。"
+                    });
+            } else {
+                let columns = [
+                    cpui::TableColumn::new("名称").w(170),
+                    cpui::TableColumn::new("镜像").w_fill(),
+                    cpui::TableColumn::new("状态").w(92),
+                    cpui::TableColumn::new("端口").w(130),
+                    cpui::TableColumn::new("创建").w(92),
+                    cpui::TableColumn::new("ID").w(116),
+                ];
+                ui.table(&columns, visible.len())
+                    .h_fill()
+                    .selected(&mut selected)
+                    .show(|row, index| {
+                        let item = &rows[visible[index]];
+                        row.text(&item.name).font_medium();
+                        row.text(&item.image).muted();
+                        row.cell(|ui| Self::state_badge(ui, &item.state));
+                        row.text(&item.ports).muted();
+                        row.text(relative_time(item.created)).muted();
+                        row.text(short_id(&item.id)).mono().muted();
+                    });
+            }
             self.selected_container = selected.and_then(|index| visible.get(index).copied());
         });
     }
@@ -662,28 +872,31 @@ impl DockApp {
             .position(|&index| Some(index) == self.selected_image);
         let rows = self.images.clone();
 
-        ui.column().w_fill().h_fill().p(16).gap(10).children(|ui| {
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.heading("镜像");
-                ui.badge(format_args!("{}", rows.len()));
-                ui.spacer();
-                if ui.button("拉取").icon(IconName::DownloadLine).clicked() {
+        ui.column().w_fill().h_fill().p(20).gap(14).children(|ui| {
+            let subtitle = format!("共 {} 个镜像", rows.len());
+            self.page_header(ui, "镜像", &subtitle, |app, ui| {
+                if ui
+                    .button("拉取")
+                    .icon(IconName::DownloadLine)
+                    .primary()
+                    .clicked()
+                {
                     ui.open_dialog("pull-image");
                 }
                 if ui
                     .button("详情")
                     .icon(IconName::Info)
-                    .disabled(self.selected_image.is_none())
+                    .disabled(app.selected_image.is_none())
                     .clicked()
                 {
-                    if let Some(item) = self.selected_image() {
-                        self.open_detail(DetailTarget::Image(item.id.clone()));
+                    if let Some(item) = app.selected_image() {
+                        app.open_detail(DetailTarget::Image(item.id.clone()));
                     }
                 }
                 if ui
                     .button("打标签")
                     .icon(IconName::Edit)
-                    .disabled(self.selected_image.is_none())
+                    .disabled(app.selected_image.is_none())
                     .clicked()
                 {
                     ui.open_dialog("tag-image");
@@ -691,42 +904,52 @@ impl DockApp {
                 if ui
                     .button("删除")
                     .icon(IconName::Trash)
-                    .danger()
-                    .disabled(self.selected_image.is_none())
+                    .outline()
+                    .disabled(app.selected_image.is_none())
                     .clicked()
                 {
-                    if let Some(item) = self.selected_image() {
-                        self.confirm = Some(ConfirmAction::RemoveImage {
+                    if let Some(item) = app.selected_image() {
+                        app.confirm = Some(ConfirmAction::RemoveImage {
                             id: item.id.clone(),
                             force: false,
                         });
                         ui.open_dialog("confirm");
                     }
                 }
-                if ui.button("清理").danger().clicked() {
-                    self.confirm = Some(ConfirmAction::Prune(PruneTarget::Images));
+                if ui.button("清理").icon(IconName::Eraser).danger().clicked() {
+                    app.confirm = Some(ConfirmAction::Prune(PruneTarget::Images));
                     ui.open_dialog("confirm");
                 }
             });
 
-            let columns = [
-                cpui::TableColumn::new("标签").w_fill(),
-                cpui::TableColumn::new("ID").w(110),
-                cpui::TableColumn::new("大小").w(100),
-                cpui::TableColumn::new("容器").w(70),
-                cpui::TableColumn::new("创建").w(110),
-            ];
-            ui.table(&columns, visible.len())
-                .h_fill()
-                .selected(&mut selected)
-                .show(|row, index| {
-                    let item = &rows[visible[index]];
-                    row.text(&item.tags);
-                    row.text(&item.id).muted();
-                    row.text(human_bytes(item.size));
-                    row.text(item.containers);
-                    row.text(relative_time(item.created)).muted();
-                });
+            if visible.is_empty() {
+                ui.empty("没有镜像")
+                    .icon(IconName::Layers)
+                    .description(if rows.is_empty() {
+                        "本机还没有镜像。点右上角「拉取」下载一个。"
+                    } else {
+                        "没有匹配搜索词的镜像。"
+                    });
+            } else {
+                let columns = [
+                    cpui::TableColumn::new("标签").w_fill(),
+                    cpui::TableColumn::new("ID").w(130),
+                    cpui::TableColumn::new("大小").w(100),
+                    cpui::TableColumn::new("容器").w(70),
+                    cpui::TableColumn::new("创建").w(100),
+                ];
+                ui.table(&columns, visible.len())
+                    .h_fill()
+                    .selected(&mut selected)
+                    .show(|row, index| {
+                        let item = &rows[visible[index]];
+                        row.text(&item.tags).font_medium();
+                        row.text(&item.id).mono().muted();
+                        row.text(human_bytes(item.size));
+                        row.text(item.containers);
+                        row.text(relative_time(item.created)).muted();
+                    });
+            }
             self.selected_image = selected.and_then(|index| visible.get(index).copied());
         });
     }
@@ -738,17 +961,16 @@ impl DockApp {
             .position(|&index| Some(index) == self.selected_network);
         let rows = self.networks.clone();
 
-        ui.column().w_fill().h_fill().p(16).gap(10).children(|ui| {
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.heading("网络");
-                ui.spacer();
-                if ui.button("新建").icon(IconName::Plus).clicked() {
+        ui.column().w_fill().h_fill().p(20).gap(14).children(|ui| {
+            let subtitle = format!("共 {} 个网络", rows.len());
+            self.page_header(ui, "网络", &subtitle, |app, ui| {
+                if ui.button("新建").icon(IconName::Plus).primary().clicked() {
                     ui.open_dialog("create-network");
                 }
                 if ui
                     .button("接入容器")
                     .icon(IconName::ArrowRight)
-                    .disabled(self.selected_network.is_none())
+                    .disabled(app.selected_network.is_none())
                     .clicked()
                 {
                     ui.open_dialog("connect-network");
@@ -756,45 +978,51 @@ impl DockApp {
                 if ui
                     .button("详情")
                     .icon(IconName::Info)
-                    .disabled(self.selected_network.is_none())
+                    .disabled(app.selected_network.is_none())
                     .clicked()
                 {
-                    if let Some(item) = self.selected_network() {
-                        self.open_detail(DetailTarget::Network(item.id.clone()));
+                    if let Some(item) = app.selected_network() {
+                        app.open_detail(DetailTarget::Network(item.id.clone()));
                     }
                 }
                 if ui
                     .button("删除")
                     .icon(IconName::Trash)
-                    .danger()
-                    .disabled(self.selected_network.is_none())
+                    .outline()
+                    .disabled(app.selected_network.is_none())
                     .clicked()
                 {
-                    if let Some(item) = self.selected_network() {
-                        self.confirm = Some(ConfirmAction::RemoveNetwork(item.name.clone()));
+                    if let Some(item) = app.selected_network() {
+                        app.confirm = Some(ConfirmAction::RemoveNetwork(item.name.clone()));
                         ui.open_dialog("confirm");
                     }
                 }
             });
 
-            let columns = [
-                cpui::TableColumn::new("名称").w_fill(),
-                cpui::TableColumn::new("驱动").w(110),
-                cpui::TableColumn::new("作用域").w(90),
-                cpui::TableColumn::new("子网").w(180),
-                cpui::TableColumn::new("ID").w(110),
-            ];
-            ui.table(&columns, visible.len())
-                .h_fill()
-                .selected(&mut selected)
-                .show(|row, index| {
-                    let item = &rows[visible[index]];
-                    row.text(&item.name);
-                    row.text(&item.driver).muted();
-                    row.text(&item.scope).muted();
-                    row.text(&item.subnet).muted();
-                    row.text(short_id(&item.id)).muted();
-                });
+            if visible.is_empty() {
+                ui.empty("没有网络")
+                    .icon(IconName::Globe)
+                    .description("没有匹配的网络。点右上角「新建」创建一个。");
+            } else {
+                let columns = [
+                    cpui::TableColumn::new("名称").w_fill(),
+                    cpui::TableColumn::new("驱动").w(110),
+                    cpui::TableColumn::new("作用域").w(90),
+                    cpui::TableColumn::new("子网").w(180),
+                    cpui::TableColumn::new("ID").w(120),
+                ];
+                ui.table(&columns, visible.len())
+                    .h_fill()
+                    .selected(&mut selected)
+                    .show(|row, index| {
+                        let item = &rows[visible[index]];
+                        row.text(&item.name).font_medium();
+                        row.text(&item.driver).muted();
+                        row.text(&item.scope).muted();
+                        row.text(&item.subnet).mono().muted();
+                        row.text(short_id(&item.id)).mono().muted();
+                    });
+            }
             self.selected_network = selected.and_then(|index| visible.get(index).copied());
         });
     }
@@ -806,53 +1034,58 @@ impl DockApp {
             .position(|&index| Some(index) == self.selected_volume);
         let rows = self.volumes.clone();
 
-        ui.column().w_fill().h_fill().p(16).gap(10).children(|ui| {
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.heading("数据卷");
-                ui.spacer();
-                if ui.button("新建").icon(IconName::Plus).clicked() {
+        ui.column().w_fill().h_fill().p(20).gap(14).children(|ui| {
+            let subtitle = format!("共 {} 个数据卷", rows.len());
+            self.page_header(ui, "数据卷", &subtitle, |app, ui| {
+                if ui.button("新建").icon(IconName::Plus).primary().clicked() {
                     ui.open_dialog("create-volume");
                 }
                 if ui
                     .button("详情")
                     .icon(IconName::Info)
-                    .disabled(self.selected_volume.is_none())
+                    .disabled(app.selected_volume.is_none())
                     .clicked()
                 {
-                    if let Some(item) = self.selected_volume() {
-                        self.open_detail(DetailTarget::Volume(item.name.clone()));
+                    if let Some(item) = app.selected_volume() {
+                        app.open_detail(DetailTarget::Volume(item.name.clone()));
                     }
                 }
                 if ui
                     .button("删除")
                     .icon(IconName::Trash)
-                    .danger()
-                    .disabled(self.selected_volume.is_none())
+                    .outline()
+                    .disabled(app.selected_volume.is_none())
                     .clicked()
                 {
-                    if let Some(item) = self.selected_volume() {
-                        self.confirm = Some(ConfirmAction::RemoveVolume(item.name.clone()));
+                    if let Some(item) = app.selected_volume() {
+                        app.confirm = Some(ConfirmAction::RemoveVolume(item.name.clone()));
                         ui.open_dialog("confirm");
                     }
                 }
             });
 
-            let columns = [
-                cpui::TableColumn::new("名称").w(220),
-                cpui::TableColumn::new("驱动").w(100),
-                cpui::TableColumn::new("挂载点").w_fill(),
-                cpui::TableColumn::new("作用域").w(90),
-            ];
-            ui.table(&columns, visible.len())
-                .h_fill()
-                .selected(&mut selected)
-                .show(|row, index| {
-                    let item = &rows[visible[index]];
-                    row.text(&item.name);
-                    row.text(&item.driver).muted();
-                    row.text(&item.mountpoint).muted();
-                    row.text(&item.scope).muted();
-                });
+            if visible.is_empty() {
+                ui.empty("没有数据卷")
+                    .icon(IconName::Database)
+                    .description("没有匹配的数据卷。点右上角「新建」创建一个。");
+            } else {
+                let columns = [
+                    cpui::TableColumn::new("名称").w(220),
+                    cpui::TableColumn::new("驱动").w(100),
+                    cpui::TableColumn::new("挂载点").w_fill(),
+                    cpui::TableColumn::new("作用域").w(90),
+                ];
+                ui.table(&columns, visible.len())
+                    .h_fill()
+                    .selected(&mut selected)
+                    .show(|row, index| {
+                        let item = &rows[visible[index]];
+                        row.text(&item.name).font_medium();
+                        row.text(&item.driver).muted();
+                        row.text(&item.mountpoint).mono().muted();
+                        row.text(&item.scope).muted();
+                    });
+            }
             self.selected_volume = selected.and_then(|index| visible.get(index).copied());
         });
     }
@@ -860,134 +1093,158 @@ impl DockApp {
     fn compose_page(&mut self, ui: &mut Ui<'_>) {
         let rows = self.compose_projects.clone();
         let mut selected = self.selected_compose;
-        ui.column().w_fill().h_fill().p(16).gap(10).children(|ui| {
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.heading("Compose");
-                ui.spacer();
-                if ui.button("刷新项目").icon(IconName::Refresh).clicked() {
-                    self.send(EngineCommand::ComposeList);
+        ui.column().w_fill().h_fill().p(20).gap(14).children(|ui| {
+            let subtitle = format!("发现 {} 个 Compose 项目", rows.len());
+            self.page_header(ui, "Compose", &subtitle, |app, ui| {
+                if ui
+                    .button("刷新项目")
+                    .icon(IconName::Refresh)
+                    .outline()
+                    .clicked()
+                {
+                    app.send(EngineCommand::ComposeList);
                 }
             });
 
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.text("项目目录").w(70);
-                ui.text_input(&mut self.config.compose_dir)
-                    .placeholder("/path/to/compose/project");
-                if ui.button("选择").clicked() {
-                    ui.show_file_dialog("compose-dir", FileDialog::open_folder());
+            ui.card().gap(12).children(|ui| {
+                ui.row().w_fill().gap(8).children(|ui| {
+                    ui.text("项目目录").w(72).muted();
+                    ui.text_input(&mut self.config.compose_dir)
+                        .placeholder("/path/to/compose/project")
+                        .w_fill();
+                    if ui.button("选择").icon(IconName::Folder).outline().clicked() {
+                        ui.show_file_dialog("compose-dir", FileDialog::open_folder());
+                    }
+                });
+                if let Some(paths) = ui.file_dialog_result("compose-dir") {
+                    if let Some(path) = paths.first() {
+                        self.config.compose_dir = path.to_string_lossy().into_owned();
+                        self.save_config();
+                    }
                 }
-            });
-            if let Some(paths) = ui.file_dialog_result("compose-dir") {
-                if let Some(path) = paths.first() {
-                    self.config.compose_dir = path.to_string_lossy().into_owned();
-                    self.save_config();
-                }
-            }
 
-            ui.row().w_fill().gap(8).children(|ui| {
                 let dir = self.config.compose_dir.clone();
                 let enabled = !dir.trim().is_empty();
-                ui.checkbox(&mut self.compose_build, "构建镜像");
-                if ui
-                    .button("Up")
-                    .icon(IconName::Play)
-                    .primary()
-                    .disabled(!enabled)
-                    .clicked()
-                {
-                    self.send(EngineCommand::ComposeAction {
-                        dir: dir.clone(),
-                        action: ComposeAction::Up {
-                            build: self.compose_build,
-                        },
-                    });
-                }
-                ui.checkbox(&mut self.compose_down_volumes, "同时删除卷");
-                if ui
-                    .button("Down")
-                    .icon(IconName::Stop)
-                    .danger()
-                    .disabled(!enabled)
-                    .clicked()
-                {
-                    self.send(EngineCommand::ComposeAction {
-                        dir: dir.clone(),
-                        action: ComposeAction::Down {
-                            volumes: self.compose_down_volumes,
-                        },
-                    });
-                }
-                if ui
-                    .button("重启")
-                    .icon(IconName::Refresh)
-                    .disabled(!enabled)
-                    .clicked()
-                {
-                    self.send(EngineCommand::ComposeAction {
-                        dir: dir.clone(),
-                        action: ComposeAction::Restart,
-                    });
-                }
-                if ui
-                    .button("拉取")
-                    .icon(IconName::DownloadLine)
-                    .disabled(!enabled)
-                    .clicked()
-                {
-                    self.send(EngineCommand::ComposeAction {
-                        dir: dir.clone(),
-                        action: ComposeAction::Pull,
-                    });
-                }
-            });
-
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.text("日志行数").w(70);
-                ui.text_input(&mut self.compose_logs_tail).w(90);
-                let dir = self.config.compose_dir.clone();
-                if ui
-                    .button("日志")
-                    .icon(IconName::FileText)
-                    .disabled(dir.trim().is_empty())
-                    .clicked()
-                {
-                    self.send(EngineCommand::ComposeAction {
-                        dir: dir.clone(),
-                        action: ComposeAction::Logs {
-                            tail: self.compose_logs_tail.clone(),
-                        },
-                    });
-                }
-                if ui.button("PS").disabled(dir.trim().is_empty()).clicked() {
-                    self.send(EngineCommand::ComposeAction {
-                        dir: dir.clone(),
-                        action: ComposeAction::Ps,
-                    });
-                }
-                if ui.button("配置").disabled(dir.trim().is_empty()).clicked() {
-                    self.send(EngineCommand::ComposeAction {
-                        dir: dir.clone(),
-                        action: ComposeAction::Config,
-                    });
-                }
-            });
-
-            let columns = [
-                cpui::TableColumn::new("项目").w(200),
-                cpui::TableColumn::new("状态").w_fill(),
-                cpui::TableColumn::new("配置文件").w(320),
-                cpui::TableColumn::new("工作目录").w(320),
-            ];
-            ui.table(&columns, rows.len())
-                .h(220)
-                .selected(&mut selected)
-                .show(|row, index| {
-                    let item = &rows[index];
-                    row.text(&item.name);
-                    row.text(&item.status);
-                    row.text(&item.config_files).muted();
-                    row.text(&item.working_dir).muted();
+                ui.row().w_fill().gap(8).children(|ui| {
+                    ui.checkbox(&mut self.compose_build, "构建镜像");
+                    if ui
+                        .button("Up")
+                        .icon(IconName::Play)
+                        .primary()
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.send(EngineCommand::ComposeAction {
+                            dir: dir.clone(),
+                            action: ComposeAction::Up {
+                                build: self.compose_build,
+                            },
+                        });
+                    }
+                    ui.vertical_separator();
+                    ui.checkbox(&mut self.compose_down_volumes, "同时删除卷");
+                    if ui
+                        .button("Down")
+                        .icon(IconName::Stop)
+                        .danger()
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.send(EngineCommand::ComposeAction {
+                            dir: dir.clone(),
+                            action: ComposeAction::Down {
+                                volumes: self.compose_down_volumes,
+                            },
+                        });
+                    }
+                    ui.vertical_separator();
+                    if ui
+                        .button("重启")
+                        .icon(IconName::Refresh)
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.send(EngineCommand::ComposeAction {
+                            dir: dir.clone(),
+                            action: ComposeAction::Restart,
+                        });
+                    }
+                    if ui
+                        .button("拉取")
+                        .icon(IconName::DownloadLine)
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.send(EngineCommand::ComposeAction {
+                            dir: dir.clone(),
+                            action: ComposeAction::Pull,
+                        });
+                    }
                 });
+
+                ui.row().w_fill().gap(8).children(|ui| {
+                    ui.text("日志行数").w(72).muted();
+                    ui.text_input(&mut self.compose_logs_tail).w(90);
+                    if ui
+                        .button("日志")
+                        .icon(IconName::FileText)
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.send(EngineCommand::ComposeAction {
+                            dir: dir.clone(),
+                            action: ComposeAction::Logs {
+                                tail: self.compose_logs_tail.clone(),
+                            },
+                        });
+                    }
+                    if ui
+                        .button("PS")
+                        .icon(IconName::List)
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.send(EngineCommand::ComposeAction {
+                            dir: dir.clone(),
+                            action: ComposeAction::Ps,
+                        });
+                    }
+                    if ui
+                        .button("配置")
+                        .icon(IconName::FileConfig)
+                        .disabled(!enabled)
+                        .clicked()
+                    {
+                        self.send(EngineCommand::ComposeAction {
+                            dir: dir.clone(),
+                            action: ComposeAction::Config,
+                        });
+                    }
+                });
+            });
+
+            if rows.is_empty() {
+                ui.empty("没有 Compose 项目")
+                    .icon(IconName::Package)
+                    .description("本机还没有运行中的 Compose 项目。填写项目目录后点 Up 启动一个。");
+            } else {
+                let columns = [
+                    cpui::TableColumn::new("项目").w(200),
+                    cpui::TableColumn::new("状态").w_fill(),
+                    cpui::TableColumn::new("配置文件").w(300),
+                    cpui::TableColumn::new("工作目录").w(300),
+                ];
+                ui.table(&columns, rows.len())
+                    .h(200)
+                    .selected(&mut selected)
+                    .show(|row, index| {
+                        let item = &rows[index];
+                        row.text(&item.name).font_medium();
+                        row.text(&item.status).muted();
+                        row.text(&item.config_files).mono().muted();
+                        row.text(&item.working_dir).mono().muted();
+                    });
+            }
             if selected != self.selected_compose {
                 self.selected_compose = selected;
                 if let Some(item) = selected.and_then(|index| rows.get(index)) {
@@ -1005,14 +1262,22 @@ impl DockApp {
                 .filter(|(title, _, _)| title.starts_with("Compose"))
                 .cloned()
                 .collect();
+            if outputs.is_empty() {
+                ui.text("还没有运行过命令。选择项目目录后点 Up / Down / 日志等按钮。")
+                    .muted();
+            }
             ui.scroll().w_fill().h_fill().gap(8).children(|ui| {
                 for (title, text, ok) in &outputs {
                     ui.card().children(|ui| {
                         ui.row().gap(8).children(|ui| {
                             ui.text(title).font_bold();
-                            ui.badge(if *ok { "成功" } else { "失败" });
+                            ui.badge(if *ok { "成功" } else { "失败" }).tone(if *ok {
+                                Tone::Success
+                            } else {
+                                Tone::Danger
+                            });
                         });
-                        ui.text(text).mono();
+                        ui.text(text).mono().text_sm();
                     });
                 }
             });
@@ -1020,44 +1285,59 @@ impl DockApp {
     }
 
     fn build_page(&mut self, ui: &mut Ui<'_>) {
-        ui.column().w_fill().h_fill().p(16).gap(10).children(|ui| {
-            ui.heading("从 Dockerfile 构建镜像");
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.text("构建上下文").w(90);
-                ui.text_input(&mut self.config.build_context)
-                    .placeholder("/path/to/project");
-                if ui.button("选择").clicked() {
-                    ui.show_file_dialog("build-dir", FileDialog::open_folder());
+        ui.column().w_fill().h_fill().p(20).gap(14).children(|ui| {
+            self.page_header(
+                ui,
+                "构建镜像",
+                "把构建上下文打包发给 Docker daemon，遵循 .dockerignore",
+                |_, _| {},
+            );
+            ui.card().gap(12).children(|ui| {
+                ui.row().w_fill().gap(8).children(|ui| {
+                    ui.text("构建上下文").w(84).muted();
+                    ui.text_input(&mut self.config.build_context)
+                        .placeholder("/path/to/project")
+                        .w_fill();
+                    if ui.button("选择").icon(IconName::Folder).outline().clicked() {
+                        ui.show_file_dialog("build-dir", FileDialog::open_folder());
+                    }
+                });
+                if let Some(paths) = ui.file_dialog_result("build-dir") {
+                    if let Some(path) = paths.first() {
+                        self.config.build_context = path.to_string_lossy().into_owned();
+                        self.save_config();
+                    }
                 }
-            });
-            if let Some(paths) = ui.file_dialog_result("build-dir") {
-                if let Some(path) = paths.first() {
-                    self.config.build_context = path.to_string_lossy().into_owned();
-                    self.save_config();
-                }
-            }
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.text("镜像标签").w(90);
-                ui.text_input(&mut self.config.build_tag)
-                    .placeholder("my/app:latest");
-                ui.text("Dockerfile").w(90);
-                ui.text_input(&mut self.build_dockerfile)
-                    .placeholder("Dockerfile");
-            });
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.checkbox(&mut self.build_no_cache, "不使用缓存");
-                let ready = !self.config.build_context.trim().is_empty();
-                if ui.button("开始构建").primary().disabled(!ready).clicked() {
-                    self.save_config();
-                    self.send(EngineCommand::BuildImage(BuildImageParams {
-                        context: self.config.build_context.clone(),
-                        dockerfile: self.build_dockerfile.clone(),
-                        tag: self.config.build_tag.clone(),
-                        no_cache: self.build_no_cache,
-                    }));
-                }
-                ui.text("上下文会打包为 tar 发送给 Docker daemon，并遵循 .dockerignore。")
-                    .muted();
+                ui.row().w_fill().gap(8).children(|ui| {
+                    ui.text("镜像标签").w(84).muted();
+                    ui.text_input(&mut self.config.build_tag)
+                        .placeholder("my/app:latest")
+                        .w_fill();
+                    ui.text("Dockerfile").muted();
+                    ui.text_input(&mut self.build_dockerfile)
+                        .placeholder("Dockerfile")
+                        .w(200);
+                });
+                ui.row().w_fill().gap(8).children(|ui| {
+                    ui.checkbox(&mut self.build_no_cache, "不使用缓存");
+                    ui.spacer();
+                    let ready = !self.config.build_context.trim().is_empty();
+                    if ui
+                        .button("开始构建")
+                        .icon(IconName::Code)
+                        .primary()
+                        .disabled(!ready)
+                        .clicked()
+                    {
+                        self.save_config();
+                        self.send(EngineCommand::BuildImage(BuildImageParams {
+                            context: self.config.build_context.clone(),
+                            dockerfile: self.build_dockerfile.clone(),
+                            tag: self.config.build_tag.clone(),
+                            no_cache: self.build_no_cache,
+                        }));
+                    }
+                });
             });
 
             ui.heading("构建输出");
@@ -1067,14 +1347,22 @@ impl DockApp {
                 .filter(|(title, _, _)| title.starts_with("构建镜像"))
                 .cloned()
                 .collect();
+            if outputs.is_empty() {
+                ui.text("还没有构建过。填好上下文和标签后点「开始构建」。")
+                    .muted();
+            }
             ui.scroll().w_fill().h_fill().gap(8).children(|ui| {
                 for (title, text, ok) in &outputs {
                     ui.card().children(|ui| {
                         ui.row().gap(8).children(|ui| {
                             ui.text(title).font_bold();
-                            ui.badge(if *ok { "成功" } else { "失败" });
+                            ui.badge(if *ok { "成功" } else { "失败" }).tone(if *ok {
+                                Tone::Success
+                            } else {
+                                Tone::Danger
+                            });
                         });
-                        ui.text(text).mono();
+                        ui.text(text).mono().text_sm();
                     });
                 }
             });
@@ -1082,29 +1370,36 @@ impl DockApp {
     }
 
     fn events_page(&mut self, ui: &mut Ui<'_>) {
-        ui.column().w_fill().h_fill().p(16).gap(10).children(|ui| {
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.heading("实时事件");
-                ui.spacer();
-                ui.text("来自 Docker daemon 的 events 流").muted();
-            });
+        ui.column().w_fill().h_fill().p(20).gap(14).children(|ui| {
+            self.page_header(ui, "实时事件", "来自 Docker daemon 的 events 流", |_, _| {});
             let events = self.daemon_events.clone();
-            ui.list(events.len()).h_fill().show(|ui, index| {
-                ui.text(&events[index]).mono();
-            });
+            if events.is_empty() {
+                ui.empty("还没有事件")
+                    .icon(IconName::Clock)
+                    .description("启动、停止或删除容器后，这里会实时出现对应事件。");
+            } else {
+                ui.list(events.len()).h_fill().show(|ui, index| {
+                    ui.text(&events[index]).mono().text_sm();
+                });
+            }
         });
     }
 
     fn settings_page(&mut self, ui: &mut Ui<'_>) {
-        ui.column().w_fill().p(16).gap(12).children(|ui| {
-            ui.heading("设置与维护");
+        ui.column().w_fill().p(20).gap(14).children(|ui| {
+            self.page_header(ui, "设置与维护", "外观、连接方式与资源清理", |_, _| {});
             ui.card().children(|ui| {
-                ui.text("外观").font_bold();
+                let accent = ui.theme().accent;
+                ui.row().w_fill().gap(10).children(|ui| {
+                    ui.icon(IconName::Contrast).size(18).text_color(accent);
+                    ui.text("外观").font_bold();
+                });
                 ui.text("自动模式跟随操作系统主题；切换后立即生效并保存。")
-                    .muted();
+                    .muted()
+                    .text_sm();
                 let mut theme_changed = false;
                 ui.row().w_fill().gap(8).children(|ui| {
-                    ui.text("主题").w(60);
+                    ui.text("主题").w(60).muted();
                     if ui
                         .select(
                             &mut self.config.theme,
@@ -1123,27 +1418,46 @@ impl DockApp {
                     ui.set_appearance(self.config.theme.appearance());
                     self.save_config();
                 }
+                ui.separator();
+                ui.row().w_fill().gap(8).children(|ui| {
+                    ui.text("窗口").w(60).muted();
+                    let (width, height) = self.window_size;
+                    ui.text(format_args!("{width:.0} × {height:.0}")).mono();
+                    ui.text("调整窗口大小后会自动记住，下次启动沿用。")
+                        .muted()
+                        .text_sm();
+                });
             });
             ui.card().children(|ui| {
-                ui.text("连接方式").font_bold();
+                let accent = ui.theme().accent;
+                ui.row().w_fill().gap(10).children(|ui| {
+                    ui.icon(IconName::Cloud).size(18).text_color(accent);
+                    ui.text("连接方式").font_bold();
+                });
                 ui.text("默认读取 DOCKER_HOST、当前上下文与本机 socket / named pipe。")
-                    .muted();
-                ui.text(format_args!("当前状态：{}", self.status));
+                    .muted()
+                    .text_sm();
+                ui.text(format_args!("当前状态：{}", self.status)).text_sm();
             });
             ui.card().children(|ui| {
-                ui.text("清理资源").font_bold();
+                let danger = ui.theme().danger;
+                ui.row().w_fill().gap(10).children(|ui| {
+                    ui.icon(IconName::Eraser).size(18).text_color(danger);
+                    ui.text("清理资源").font_bold();
+                });
                 ui.text("清理未使用的容器、镜像、网络和数据卷，不会删除正在使用的资源。")
-                    .muted();
-                ui.row().gap(8).children(|ui| {
-                    if ui.button("清理容器").danger().clicked() {
+                    .muted()
+                    .text_sm();
+                ui.row().w_fill().gap(8).children(|ui| {
+                    if ui.button("清理容器").outline().clicked() {
                         self.confirm = Some(ConfirmAction::Prune(PruneTarget::Containers));
                         ui.open_dialog("confirm");
                     }
-                    if ui.button("清理镜像").danger().clicked() {
+                    if ui.button("清理镜像").outline().clicked() {
                         self.confirm = Some(ConfirmAction::Prune(PruneTarget::Images));
                         ui.open_dialog("confirm");
                     }
-                    if ui.button("清理网络").danger().clicked() {
+                    if ui.button("清理网络").outline().clicked() {
                         self.confirm = Some(ConfirmAction::Prune(PruneTarget::Networks));
                         ui.open_dialog("confirm");
                     }
@@ -1748,11 +2062,21 @@ impl DockApp {
     }
 }
 
-impl App for DockApp {
+impl App for CubicApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         self.ensure_engine(ui);
         self.drain_events();
         self.maybe_auto_refresh();
+        self.remember_window_size(ui);
+
+        // Docker's blue, so the whole interface reads as one product.
+        let theme = ui.theme();
+        let accent = Color::hex(if theme.is_dark() {
+            ACCENT_DARK
+        } else {
+            ACCENT_LIGHT
+        });
+        ui.set_theme(theme.with_accent(accent));
 
         ui.menu_bar().children(|ui| {
             ui.menu("操作").children(|ui| {

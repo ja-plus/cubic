@@ -1,20 +1,20 @@
 [package]
-name = "dockerc"
+name = "cubic"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Cross-platform Docker desktop GUI built with Rust and CPUI"
 authors = ["japlus"]
 license = "Apache-2.0"
-repository = "https://github.com/ja-plus/dockerc"
-homepage = "https://github.com/ja-plus/dockerc"
+repository = "https://github.com/ja-plus/cubic"
+homepage = "https://github.com/ja-plus/cubic"
 
 [package.metadata.packager]
-product-name = "DockRC"
-identifier = "dev.japlus.dockerc"
+product-name = "cubic"
+identifier = "dev.japlus.cubic"
 description = "A lightweight cross-platform Docker desktop manager."
 long-description = """
-DockRC is a native Docker desktop GUI built with Rust and CPUI. It manages containers,
+cubic is a native Docker desktop GUI built with Rust and CPUI. It manages containers,
 images, networks, volumes, Compose projects and image builds through the Docker Engine API.
 """
 authors = ["japlus"]
@@ -29,7 +29,7 @@ before-packaging-command = "cargo build --release"
 minimum-system-version = "13.0"
 
 [package.metadata.packager.deb]
-package-name = "dockerc"
+package-name = "cubic"
 depends = [
   "libx11-6", "libx11-xcb1", "libxcb1", "libxkbcommon0",
   "libxkbcommon-x11-0", "libwayland-client0", "fontconfig",

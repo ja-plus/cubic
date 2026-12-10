@@ -44,7 +44,7 @@ impl EngineHandle {
         let waker = Arc::new(waker);
 
         std::thread::Builder::new()
-            .name("dockerc-engine".to_owned())
+            .name("cubic-engine".to_owned())
             .spawn(move || {
                 let runtime = match Builder::new_current_thread().enable_all().build() {
                     Ok(runtime) => runtime,
