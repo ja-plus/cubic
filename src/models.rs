@@ -249,6 +249,16 @@ pub fn short_id(id: &str) -> String {
     clean.chars().take(12).collect()
 }
 
+/// The number of containers made from an image, or a dash when the daemon left it out: it
+/// answers -1 rather than 0 when it does not count them.
+pub fn container_count(count: i64) -> String {
+    if count < 0 {
+        "-".to_owned()
+    } else {
+        count.to_string()
+    }
+}
+
 pub fn relative_time(seconds: i64) -> String {
     if seconds <= 0 {
         return "-".to_owned();

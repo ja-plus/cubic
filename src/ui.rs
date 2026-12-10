@@ -81,6 +81,9 @@ pub struct CubicApp {
     sample: bool,
     /// The dialog to open on the next frame; see [`CubicApp::open_dialog`].
     dialog_request: Option<String>,
+    /// The page drawn last frame: a filter typed for one list should not follow the user to
+    /// another, where it would hide rows for a word that means nothing there.
+    page_drawn: Page,
 
     overview: Overview,
     containers: Vec<ContainerInfo>,
@@ -145,6 +148,7 @@ impl Default for CubicApp {
             status: "正在连接 Docker…".to_owned(),
             sample: false,
             dialog_request: None,
+            page_drawn: Page::Overview,
             overview: Overview::default(),
             containers: Vec::new(),
             images: Vec::new(),
@@ -645,7 +649,11 @@ impl CubicApp {
         self.images
             .iter()
             .enumerate()
-            .filter(|(_, item)| query.is_empty() || item.tags.to_lowercase().contains(&query))
+            .filter(|(_, item)| {
+                query.is_empty()
+                    || item.tags.to_lowercase().contains(&query)
+                    || item.id.contains(&query)
+            })
             .map(|(index, _)| index)
             .collect()
     }
@@ -674,7 +682,28 @@ impl CubicApp {
             .collect()
     }
 
-    fn top_bar(&mut self, ui: &mut Ui<'_>) {
+    /// Whether `page` shows a list that can be filtered: the pages that do not — the overview,
+    /// the build form, the event stream, the settings — carry no filter.
+    fn lists(page: Page) -> bool {
+        matches!(
+            page,
+            Page::Containers | Page::Images | Page::Networks | Page::Volumes
+        )
+    }
+
+    /// What the filter over `page` looks through, named as the page names it.
+    fn filter_hint(page: Page) -> &'static str {
+        match page {
+            Page::Containers => "搜索容器：名称 / 镜像 / ID",
+            Page::Images => "搜索镜像：标签 / ID",
+            Page::Networks => "搜索网络：名称 / 驱动",
+            Page::Volumes => "搜索数据卷：名称",
+            _ => "",
+        }
+    }
+
+    /// The bar over a list: its filter, a way to clear it, and a refresh of that list alone.
+    fn list_bar(&mut self, ui: &mut Ui<'_>) {
         let theme = ui.theme();
         ui.row()
             .w_fill()
@@ -684,8 +713,20 @@ impl CubicApp {
             .bg(theme.surface)
             .children(|ui| {
                 ui.text_input(&mut self.search)
-                    .placeholder("搜索当前列表（名称 / 镜像 / ID）")
+                    .placeholder(Self::filter_hint(self.page))
                     .w(320);
+                if !self.search.is_empty() {
+                    let clear = ui
+                        .button("")
+                        .icon(IconName::Close)
+                        .icon_only()
+                        .ghost()
+                        .response();
+                    ui.tooltip(&clear, "清除筛选");
+                    if clear.clicked() {
+                        self.search.clear();
+                    }
+                }
                 ui.spacer();
                 if ui
                     .button("刷新")
@@ -693,9 +734,22 @@ impl CubicApp {
                     .outline()
                     .clicked()
                 {
-                    self.refresh();
+                    self.refresh_page();
                 }
             });
+    }
+
+    /// Refreshes what the open page shows, rather than the whole engine: the button sits over
+    /// one list, and should do what that list needs.
+    fn refresh_page(&self) {
+        match self.page {
+            Page::Containers => self.send(EngineCommand::RefreshContainers { all: self.show_all }),
+            Page::Images => self.send(EngineCommand::RefreshImages),
+            Page::Networks => self.send(EngineCommand::RefreshNetworks),
+            Page::Volumes => self.send(EngineCommand::RefreshVolumes),
+            Page::Compose => self.send(EngineCommand::ComposeList),
+            _ => self.refresh(),
+        }
     }
 
     fn sidebar(&mut self, ui: &mut Ui<'_>) {
@@ -1151,7 +1205,7 @@ impl CubicApp {
             .p(PAGE_PADDING)
             .gap(14)
             .children(|ui| {
-                let subtitle = format!("共 {} 个镜像", rows.len());
+                let subtitle = format!("显示 {} / {} 个镜像", visible.len(), rows.len());
                 self.page_header(ui, "镜像", &subtitle, |app, ui| {
                     if ui
                         .button("拉取")
@@ -1231,7 +1285,7 @@ impl CubicApp {
                             row.cell(|ui| Self::row_title(ui, &item.tags, span, row_height, !last));
                             row.text(&item.id).mono().muted();
                             row.text(human_bytes(item.size));
-                            row.text(item.containers);
+                            row.text(container_count(item.containers));
                             row.text(relative_time(item.created)).muted();
                         });
                 }
@@ -1252,7 +1306,7 @@ impl CubicApp {
             .p(PAGE_PADDING)
             .gap(14)
             .children(|ui| {
-                let subtitle = format!("共 {} 个网络", rows.len());
+                let subtitle = format!("显示 {} / {} 个网络", visible.len(), rows.len());
                 self.page_header(ui, "网络", &subtitle, |app, ui| {
                     if ui.button("新建").icon(IconName::Plus).primary().clicked() {
                         ui.open_dialog("create-network");
@@ -1335,7 +1389,7 @@ impl CubicApp {
             .p(PAGE_PADDING)
             .gap(14)
             .children(|ui| {
-                let subtitle = format!("共 {} 个数据卷", rows.len());
+                let subtitle = format!("显示 {} / {} 个数据卷", visible.len(), rows.len());
                 self.page_header(ui, "数据卷", &subtitle, |app, ui| {
                     if ui.button("新建").icon(IconName::Plus).primary().clicked() {
                         ui.open_dialog("create-volume");
@@ -2424,6 +2478,10 @@ impl App for CubicApp {
         if let Some(key) = self.dialog_request.take() {
             ui.open_dialog(key);
         }
+        if self.page != self.page_drawn {
+            self.page_drawn = self.page;
+            self.search.clear();
+        }
         self.drain_events();
         self.maybe_auto_refresh();
         self.remember_window_size(ui);
@@ -2461,8 +2519,10 @@ impl App for CubicApp {
         ui.row().fill().children(|ui| {
             self.sidebar(ui);
             ui.column().w_fill().h_fill().children(|ui| {
-                self.top_bar(ui);
-                ui.separator();
+                if Self::lists(self.page) {
+                    self.list_bar(ui);
+                    ui.separator();
+                }
                 ui.column().w_fill().h_fill().children(|ui| {
                     match self.page {
                         Page::Overview => ui
