@@ -24,9 +24,9 @@ them — so they can be regenerated at any time with `CUBIC_SAMPLE=1` (see Devel
 
 - **Overview** — engine version, API version, OS, kernel, storage driver and resource counts.
 - **Containers** — list and filter, start / stop / restart / pause, logs, live stats, an exec
-  terminal, inspect, rename, delete, and create with ports, volumes, environment, command,
-  entrypoint, network, restart policy, memory, CPU limit, user, workdir, labels, TTY and
-  privileged mode.
+  terminal, inspect, rename, delete, and create with an image picked from the local ones (or any
+  reference typed in), ports, volumes, environment, command, entrypoint, network, restart policy,
+  memory, CPU limit, user, workdir, labels, TTY and privileged mode.
 - **Images** — pull, tag, remove, prune, and inspect.
 - **Networks and volumes** — create and remove; a network can also take an existing container.
 - **Compose** — list projects from `docker compose ls`, then up / down / restart / pull / logs
@@ -97,9 +97,10 @@ cargo run --release --example render -- containers /tmp/page.png 960 600 1.5
 
 `examples/render.rs` takes a page name (`overview`, `containers`, `images`, `networks`, `volumes`,
 `compose`, `build`, `events`, `settings`), an output path, an optional size and scale, and an
-optional pointer position; `CUBIC_DARK=1` draws the dark theme. `CUBIC_SAMPLE=1` fills the pages
-with sample resources instead of asking a daemon, which is how the screenshots above are made and
-how a page can be checked on a machine without Docker:
+optional pointer position; `CUBIC_DARK=1` draws the dark theme, and `CUBIC_DIALOG=<key>` opens a
+dialog over the page. `CUBIC_SAMPLE=1` fills the pages with sample resources instead of asking a
+daemon, which is how the screenshots above are made and how a page can be checked on a machine
+without Docker:
 
 ```bash
 CUBIC_SAMPLE=1 cargo run --release --example render -- containers docs/containers.png 1280 800 1.5

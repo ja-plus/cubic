@@ -38,6 +38,11 @@ Remember the engine answers asynchronously, so a render needs the frame loop to 
 before the lists are full; with `CUBIC_SAMPLE=1` nothing is asked of a daemon, so a few frames
 suffice.
 
+`CUBIC_DIALOG=<key>` opens a dialog on that render, so the create-container dialog can be checked
+without a pointer (`CUBIC_SAMPLE=1 CUBIC_DIALOG=create-container cargo run --release --example
+render -- containers /tmp/dialog.png 1000 760 1.5`). A popover declared inside a dialog draws above
+it: `ui.popover(&trigger)` is how the image field lists the local images.
+
 `docs/*.png` are the README's screenshots, drawn from `CubicApp::sample()` — the sample set in
 `src/ui.rs`. Keep that set generic: no real container, image or path from anyone's machine, and no
 personal hostnames. Re-render them when the interface changes, at the same size:

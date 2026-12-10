@@ -79,6 +79,8 @@ pub struct CubicApp {
     status: String,
     /// The pages show the sample set rather than what a daemon reports; see [`CubicApp::sample`].
     sample: bool,
+    /// The dialog to open on the next frame; see [`CubicApp::open_dialog`].
+    dialog_request: Option<String>,
 
     overview: Overview,
     containers: Vec<ContainerInfo>,
@@ -142,6 +144,7 @@ impl Default for CubicApp {
             show_all: true,
             status: "正在连接 Docker…".to_owned(),
             sample: false,
+            dialog_request: None,
             overview: Overview::default(),
             containers: Vec::new(),
             images: Vec::new(),
@@ -211,6 +214,12 @@ impl CubicApp {
     /// Opens `page`, as a click in the sidebar does.
     pub fn open(&mut self, page: Page) {
         self.page = page;
+    }
+
+    /// Opens the dialog `key` on the next frame, as a click on the button that shows it does.
+    /// The pages draw their dialogs every frame; this is how a frame without a pointer opens one.
+    pub fn open_dialog(&mut self, key: &str) {
+        self.dialog_request = Some(key.to_owned());
     }
 
     /// The app holding a handful of sample resources, for drawing a page without a daemon
@@ -903,6 +912,18 @@ impl CubicApp {
         (room - fixed.iter().sum::<f32>()).max(min)
     }
 
+    /// The references of the images that are here: every tag of every image, never a dangling
+    /// image, which has no reference to name it by.
+    fn local_image_tags(&self) -> Vec<String> {
+        self.images
+            .iter()
+            .flat_map(|image| image.tags.split(','))
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty() && *tag != "<none>")
+            .map(str::to_owned)
+            .collect()
+    }
+
     /// The height of a table row: the theme's, a little airier.
     fn table_row_height(ui: &Ui<'_>) -> f32 {
         ui.theme().row_height + 6.0
@@ -954,6 +975,7 @@ impl CubicApp {
                         app.send(EngineCommand::RefreshContainers { all: app.show_all });
                     }
                     if ui.button("新建").icon(IconName::Plus).primary().clicked() {
+                        app.send(EngineCommand::RefreshImages);
                         ui.open_dialog("create-container");
                     }
                 });
@@ -2036,6 +2058,32 @@ impl CubicApp {
                         ui.text("镜像").w(70);
                         ui.text_input(&mut self.create_container.image)
                             .placeholder("nginx:latest");
+                        // Most containers are made from an image that is already here, so the
+                        // field offers them; a reference that is not can still be typed.
+                        let picker = ui
+                            .button("")
+                            .icon(IconName::ChevronDown)
+                            .icon_only()
+                            .ghost()
+                            .response();
+                        ui.tooltip(&picker, "从本地镜像中选择");
+                        ui.popover(&picker).w(360.0).children(|ui| {
+                            let tags = self.local_image_tags();
+                            if tags.is_empty() {
+                                ui.text("还没有本地镜像").muted();
+                            } else {
+                                // Seven rows: a menu row is the theme's row height plus its
+                                // padding, and the list scrolls past them.
+                                let rows = (ui.theme().row_height + 4.0) * 7.0;
+                                ui.scroll().w_fill().h(rows).children(|ui| {
+                                    for tag in &tags {
+                                        if ui.menu_item(tag).icon(IconName::Layers).clicked() {
+                                            self.create_container.image = tag.clone();
+                                        }
+                                    }
+                                });
+                            }
+                        });
                     });
                     ui.row().w_fill().gap(8).children(|ui| {
                         ui.text("名称").w(70);
@@ -2087,9 +2135,12 @@ impl CubicApp {
                     ui.row().w_fill().gap(8).children(|ui| {
                         ui.text("内存 MB").w(70);
                         ui.number_input(&mut self.create_container.memory_mb, 0..=1_048_576);
-                        ui.text("CPU").w(40);
+                        ui.text("留空则不限制").muted();
+                    });
+                    ui.row().w_fill().gap(8).children(|ui| {
+                        ui.text("CPU").w(70);
                         ui.number_input(&mut self.create_container.nano_cpus, 0..=8_000_000_000);
-                        ui.text("nano CPUs").muted();
+                        ui.text("nano CPUs，1 CPU = 1e9").muted();
                     });
                     ui.row().w_fill().gap(8).children(|ui| {
                         ui.text("工作目录").w(70);
@@ -2370,6 +2421,9 @@ impl CubicApp {
 impl App for CubicApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         self.ensure_engine(ui);
+        if let Some(key) = self.dialog_request.take() {
+            ui.open_dialog(key);
+        }
         self.drain_events();
         self.maybe_auto_refresh();
         self.remember_window_size(ui);
@@ -2392,6 +2446,7 @@ impl App for CubicApp {
                     ui.open_dialog("pull-image");
                 }
                 if ui.menu_item("新建容器").clicked() {
+                    self.send(EngineCommand::RefreshImages);
                     ui.open_dialog("create-container");
                 }
             });

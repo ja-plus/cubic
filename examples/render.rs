@@ -2,8 +2,9 @@
 //!
 //! Usage: `cargo run --example render -- <page> <out.png> [width] [height] [scale]`, where
 //! `page` is one of `overview`, `containers`, `images`, `networks`, `volumes`, `compose`,
-//! `build`, `events` and `settings`. `CUBIC_DARK=1` draws the dark theme, and `CUBIC_SAMPLE=1`
-//! fills the pages with sample resources instead of asking a daemon.
+//! `build`, `events` and `settings`. `CUBIC_DARK=1` draws the dark theme, `CUBIC_SAMPLE=1` fills
+//! the pages with sample resources instead of asking a daemon, and `CUBIC_DIALOG=<key>` opens one
+//! of the dialogs over the page.
 
 use cpui::{Context, Offscreen, Theme};
 use cubic::ui::{CubicApp, Page};
@@ -42,6 +43,10 @@ fn main() -> Result<(), cpui::Error> {
         "settings" => Page::Settings,
         _ => Page::Overview,
     });
+
+    if let Ok(key) = std::env::var("CUBIC_DIALOG") {
+        app.open_dialog(&key);
+    }
 
     // The engine answers on a thread of its own, and every frame sizes what the last one measured.
     // Sample data is all there is: a few frames settle the layout.
