@@ -77,6 +77,8 @@ pub struct CubicApp {
     search: String,
     show_all: bool,
     status: String,
+    /// The pages show the sample set rather than what a daemon reports; see [`CubicApp::sample`].
+    sample: bool,
 
     overview: Overview,
     containers: Vec<ContainerInfo>,
@@ -139,6 +141,7 @@ impl Default for CubicApp {
             search: String::new(),
             show_all: true,
             status: "正在连接 Docker…".to_owned(),
+            sample: false,
             overview: Overview::default(),
             containers: Vec::new(),
             images: Vec::new(),
@@ -191,7 +194,7 @@ impl Default for CubicApp {
 
 impl CubicApp {
     fn ensure_engine(&mut self, ui: &mut Ui<'_>) {
-        if self.engine.is_none() {
+        if self.engine.is_none() && !self.sample {
             let (engine, events) = EngineHandle::start(ui.waker());
             self.engine = Some(engine);
             self.events = Some(events);
@@ -208,6 +211,179 @@ impl CubicApp {
     /// Opens `page`, as a click in the sidebar does.
     pub fn open(&mut self, page: Page) {
         self.page = page;
+    }
+
+    /// The app holding a handful of sample resources, for drawing a page without a daemon
+    /// behind it — a screenshot, say. It never opens a session, so the pages keep what they
+    /// were given instead of filling in from the engine.
+    pub fn sample() -> Self {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let ago = |minutes: i64| now - minutes * 60;
+        // A full id of sixty-four hex digits, as the engine hands them out; the tables show the
+        // first twelve.
+        let id = |seed: u64| {
+            let mut state = seed | 1;
+            (0..64)
+                .map(|_| {
+                    state = state
+                        .wrapping_mul(6_364_136_223_846_793_005)
+                        .wrapping_add(1_442_695_040_888_963_407);
+                    char::from_digit((state >> 33) as u32 % 16, 16).unwrap_or('0')
+                })
+                .collect::<String>()
+        };
+
+        Self {
+            sample: true,
+            status: "已连接 Docker Engine".to_owned(),
+            overview: Overview {
+                version: "27.4.1".to_owned(),
+                api_version: "1.47".to_owned(),
+                os: "linux".to_owned(),
+                kernel: "6.8.0-45-generic".to_owned(),
+                storage_driver: "overlay2".to_owned(),
+                containers: 8,
+                running: 4,
+                paused: 1,
+                stopped: 3,
+                images: 9,
+                networks: 3,
+                volumes: 4,
+            },
+            containers: vec![
+                Sample::container(
+                    &id(0x31),
+                    "orders-web",
+                    "nginx:1.27-alpine",
+                    "running",
+                    "Up 2 hours",
+                    ago(118),
+                    "8080→80",
+                ),
+                Sample::container(
+                    &id(0x72),
+                    "orders-api",
+                    "ghcr.io/acme/orders-api:2.4.1",
+                    "running",
+                    "Up 2 hours",
+                    ago(120),
+                    "3000→3000",
+                ),
+                Sample::container(
+                    &id(0xa5),
+                    "orders-worker",
+                    "ghcr.io/acme/orders-worker:2.4.1",
+                    "running",
+                    "Up 2 hours",
+                    ago(120),
+                    "",
+                ),
+                Sample::container(
+                    &id(0x1c),
+                    "orders-db",
+                    "postgres:16-alpine",
+                    "running",
+                    "Up 2 hours",
+                    ago(126),
+                    "5432",
+                ),
+                Sample::container(
+                    &id(0xe4),
+                    "grafana",
+                    "grafana/grafana:11.2.0",
+                    "paused",
+                    "Up 5 hours (Paused)",
+                    ago(320),
+                    "3001→3000",
+                ),
+                Sample::container(
+                    &id(0x58),
+                    "prometheus",
+                    "prom/prometheus:v2.54.1",
+                    "exited",
+                    "Exited (1) 3 hours ago",
+                    ago(1400),
+                    "9090→9090",
+                ),
+                Sample::container(
+                    &id(0xb9),
+                    "nightly-import",
+                    "python:3.12-slim",
+                    "exited",
+                    "Exited (0) 9 hours ago",
+                    ago(700),
+                    "",
+                ),
+                Sample::container(
+                    &id(0x2d),
+                    "smoke-test",
+                    "alpine:3.20",
+                    "exited",
+                    "Exited (0) 2 days ago",
+                    ago(2900),
+                    "",
+                ),
+            ],
+            images: vec![
+                Sample::image(
+                    &id(0x07),
+                    "nginx:1.27-alpine, nginx:alpine",
+                    192,
+                    ago(43_200),
+                    1,
+                ),
+                Sample::image(&id(0x88), "ghcr.io/acme/orders-api:2.4.1", 228, ago(600), 1),
+                Sample::image(
+                    &id(0x3e),
+                    "ghcr.io/acme/orders-worker:2.4.1",
+                    196,
+                    ago(600),
+                    1,
+                ),
+                Sample::image(&id(0x91), "postgres:16-alpine", 246, ago(20_160), 1),
+                Sample::image(&id(0x4f), "grafana/grafana:11.2.0", 402, ago(28_800), 1),
+                Sample::image(&id(0xc6), "prom/prometheus:v2.54.1", 286, ago(40_320), 1),
+                Sample::image(&id(0x15), "python:3.12-slim", 124, ago(14_400), 0),
+                Sample::image(&id(0x6b), "alpine:3.20", 8, ago(57_600), 0),
+                Sample::image(&id(0xd2), "<none>", 64, ago(120), 0),
+            ],
+            networks: vec![
+                Sample::network(&id(0x21), "bridge", "bridge", "local", "172.17.0.0/16", 3),
+                Sample::network(&id(0x9a), "host", "host", "local", "", 0),
+                Sample::network(
+                    &id(0x5c),
+                    "orders_default",
+                    "bridge",
+                    "local",
+                    "172.20.0.0/16",
+                    4,
+                ),
+            ],
+            volumes: vec![
+                Sample::volume("orders_pgdata"),
+                Sample::volume("orders_assets"),
+                Sample::volume("prometheus-data"),
+                Sample::volume("grafana-storage"),
+            ],
+            compose_projects: vec![
+                Sample::compose(
+                    "orders",
+                    "running(3)",
+                    "/srv/orders/compose.yaml",
+                    "/srv/orders",
+                ),
+                Sample::compose(
+                    "monitoring",
+                    "exited(1)",
+                    "/srv/monitoring/compose.yaml",
+                    "/srv/monitoring",
+                ),
+            ],
+            ..Self::default()
+        }
     }
 
     fn save_config(&mut self) {
@@ -2263,5 +2439,78 @@ impl App for CubicApp {
         }
         self.detail_sheet(ui);
         self.dialogs(ui);
+    }
+}
+
+/// The handful of resources [`CubicApp::sample`] draws: plausible ones, no daemon behind them.
+struct Sample;
+
+impl Sample {
+    fn container(
+        id: &str,
+        name: &str,
+        image: &str,
+        state: &str,
+        status: &str,
+        created: i64,
+        ports: &str,
+    ) -> ContainerInfo {
+        ContainerInfo {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            image: image.to_owned(),
+            state: state.to_owned(),
+            status: status.to_owned(),
+            created,
+            ports: ports.to_owned(),
+            size: "0B".to_owned(),
+        }
+    }
+
+    fn image(id: &str, tags: &str, megabytes: u64, created: i64, containers: i64) -> ImageInfo {
+        ImageInfo {
+            id: id.to_owned(),
+            tags: tags.to_owned(),
+            created,
+            size: megabytes * 1_000_000,
+            containers,
+        }
+    }
+
+    fn network(
+        id: &str,
+        name: &str,
+        driver: &str,
+        scope: &str,
+        subnet: &str,
+        containers: usize,
+    ) -> NetworkInfo {
+        NetworkInfo {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            driver: driver.to_owned(),
+            scope: scope.to_owned(),
+            subnet: subnet.to_owned(),
+            containers,
+        }
+    }
+
+    fn volume(name: &str) -> VolumeInfo {
+        VolumeInfo {
+            name: name.to_owned(),
+            driver: "local".to_owned(),
+            mountpoint: format!("/var/lib/docker/volumes/{name}/_data"),
+            created: "2026-11-02T09:14:00Z".to_owned(),
+            scope: "local".to_owned(),
+        }
+    }
+
+    fn compose(name: &str, status: &str, config: &str, dir: &str) -> ComposeProject {
+        ComposeProject {
+            name: name.to_owned(),
+            status: status.to_owned(),
+            config_files: config.to_owned(),
+            working_dir: dir.to_owned(),
+        }
     }
 }

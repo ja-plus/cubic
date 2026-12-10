@@ -2,7 +2,8 @@
 //!
 //! Usage: `cargo run --example render -- <page> <out.png> [width] [height] [scale]`, where
 //! `page` is one of `overview`, `containers`, `images`, `networks`, `volumes`, `compose`,
-//! `build`, `events` and `settings`; `CUBIC_DARK=1` draws the dark theme.
+//! `build`, `events` and `settings`. `CUBIC_DARK=1` draws the dark theme, and `CUBIC_SAMPLE=1`
+//! fills the pages with sample resources instead of asking a daemon.
 
 use cpui::{Context, Offscreen, Theme};
 use cubic::ui::{CubicApp, Page};
@@ -24,7 +25,12 @@ fn main() -> Result<(), cpui::Error> {
     let dark = std::env::var("CUBIC_DARK").is_ok();
     let mut target = Offscreen::new(width, height, scale)?;
     let mut ctx = Context::new(if dark { Theme::dark() } else { Theme::light() });
-    let mut app = CubicApp::default();
+    let sample = std::env::var("CUBIC_SAMPLE").is_ok();
+    let mut app = if sample {
+        CubicApp::sample()
+    } else {
+        CubicApp::default()
+    };
     app.open(match page.as_str() {
         "containers" => Page::Containers,
         "images" => Page::Images,
@@ -38,7 +44,9 @@ fn main() -> Result<(), cpui::Error> {
     });
 
     // The engine answers on a thread of its own, and every frame sizes what the last one measured.
-    for _ in 0..60 {
+    // Sample data is all there is: a few frames settle the layout.
+    let frames = if sample { 8 } else { 60 };
+    for _ in 0..frames {
         ctx.input.pointer = pointer;
         ctx.frame(&mut target, &mut app);
         std::thread::sleep(Duration::from_millis(50));

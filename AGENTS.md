@@ -32,9 +32,20 @@ cargo run --release --example render -- containers /tmp/page.png 960 600 1.5
 
 `examples/render.rs` draws a page offscreen (`overview`, `containers`, `images`, `networks`,
 `volumes`, `compose`, `build`, `events`, `settings`), with an optional size, scale and pointer
-position, and `CUBIC_DARK=1` for the dark theme. Layout claims must come from that PNG or from a
-real window screenshot — never from reading the code alone. Remember the engine answers
-asynchronously, so a render needs the frame loop to run for a moment before the lists are full.
+position, `CUBIC_DARK=1` for the dark theme and `CUBIC_SAMPLE=1` for sample data. Layout claims
+must come from that PNG or from a real window screenshot — never from reading the code alone.
+Remember the engine answers asynchronously, so a render needs the frame loop to run for a moment
+before the lists are full; with `CUBIC_SAMPLE=1` nothing is asked of a daemon, so a few frames
+suffice.
+
+`docs/*.png` are the README's screenshots, drawn from `CubicApp::sample()` — the sample set in
+`src/ui.rs`. Keep that set generic: no real container, image or path from anyone's machine, and no
+personal hostnames. Re-render them when the interface changes, at the same size:
+
+```bash
+CUBIC_SAMPLE=1 cargo run --release --example render -- containers docs/containers.png 1280 800 1.5
+CUBIC_SAMPLE=1 cargo run --release --example render -- overview docs/overview.png 1280 800 1.5
+```
 
 ## CPUI 0.2 behaviour worth knowing
 

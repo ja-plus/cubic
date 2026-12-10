@@ -11,6 +11,15 @@ projects shell out to the `docker` CLI.
 概览 · 容器 · 镜像 · 网络 · 数据卷 · Compose · 构建镜像 · 事件 · 设置
 ```
 
+## Screenshots
+
+![The containers page: a filterable list with state badges, ports, ages and short IDs](docs/containers.png)
+
+![The overview page: engine and API version, kernel, storage driver, and the resource counts](docs/overview.png)
+
+Both are drawn by `examples/render.rs` from sample data — no daemon, no real containers behind
+them — so they can be regenerated at any time with `CUBIC_SAMPLE=1` (see Development below).
+
 ## Features
 
 - **Overview** — engine version, API version, OS, kernel, storage driver and resource counts.
@@ -88,8 +97,13 @@ cargo run --release --example render -- containers /tmp/page.png 960 600 1.5
 
 `examples/render.rs` takes a page name (`overview`, `containers`, `images`, `networks`, `volumes`,
 `compose`, `build`, `events`, `settings`), an output path, an optional size and scale, and an
-optional pointer position; `CUBIC_DARK=1` draws the dark theme. It is the quickest way to see a
-layout change without starting a window.
+optional pointer position; `CUBIC_DARK=1` draws the dark theme. `CUBIC_SAMPLE=1` fills the pages
+with sample resources instead of asking a daemon, which is how the screenshots above are made and
+how a page can be checked on a machine without Docker:
+
+```bash
+CUBIC_SAMPLE=1 cargo run --release --example render -- containers docs/containers.png 1280 800 1.5
+```
 
 See [AGENTS.md](AGENTS.md) for the conventions this codebase follows, including the CPUI quirks
 worth knowing before touching the tables or the sidebar.
@@ -102,4 +116,4 @@ worth knowing before touching the tables or the sidebar.
 
 ## License
 
-Apache-2.0
+Apache-2.0 — see [LICENSE](LICENSE).
