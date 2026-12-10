@@ -1,6 +1,8 @@
 //! Docker worker: owns the bollard client and a Tokio runtime, talks to CPUI through channels.
 
+use crate::i18n::tr;
 use crate::models::*;
+use crate::tf;
 use bollard::Docker;
 use bollard::body_full;
 use bollard::container::LogOutput;
@@ -88,7 +90,7 @@ async fn run(
     let docker = match Docker::connect_with_defaults() {
         Ok(docker) => Arc::new(docker),
         Err(error) => {
-            error_event(&events, &waker, "连接 Docker 失败", error);
+            error_event(&events, &waker, tr("连接 Docker 失败"), error);
             return;
         }
     };
@@ -96,7 +98,7 @@ async fn run(
     emit(
         &events,
         &waker,
-        EngineEvent::Status("已连接 Docker daemon".to_owned()),
+        EngineEvent::Status(tr("已连接 Docker daemon").to_owned()),
     );
 
     let mut streams: HashMap<String, JoinHandle<()>> = HashMap::new();
@@ -132,7 +134,7 @@ async fn run(
                         }
                     }
                     Err(error) => {
-                        error_event(&events, &waker, "事件流", error);
+                        error_event(&events, &waker, tr("事件流"), error);
                         break;
                     }
                 }
@@ -169,7 +171,7 @@ async fn run(
                             );
                         }
                     }
-                    Err(error) => error_event(&events, &waker, "检查容器", error),
+                    Err(error) => error_event(&events, &waker, tr("检查容器"), error),
                 }
             }
             EngineCommand::InspectNetwork(id) => match docker
@@ -191,7 +193,7 @@ async fn run(
                         );
                     }
                 }
-                Err(error) => error_event(&events, &waker, "检查网络", error),
+                Err(error) => error_event(&events, &waker, tr("检查网络"), error),
             },
             EngineCommand::InspectVolume(id) => match docker.inspect_volume(&id).await {
                 Ok(detail) => {
@@ -206,7 +208,7 @@ async fn run(
                         );
                     }
                 }
-                Err(error) => error_event(&events, &waker, "检查数据卷", error),
+                Err(error) => error_event(&events, &waker, tr("检查数据卷"), error),
             },
             EngineCommand::InspectImage(id) => match docker
                 .inspect_image(&id, None::<bollard::query_parameters::InspectImageOptions>)
@@ -224,9 +226,11 @@ async fn run(
                         );
                     }
                 }
-                Err(error) => error_event(&events, &waker, "检查镜像", error),
+                Err(error) => error_event(&events, &waker, tr("检查镜像"), error),
             },
             EngineCommand::ContainerAction { id, action } => {
+                let label = action.label();
+                let done = action.clone();
                 let result = match action {
                     ContainerAction::Start => docker.start_container(&id, None).await.map(|_| ()),
                     ContainerAction::Stop => docker.stop_container(&id, None).await.map(|_| ()),
@@ -248,17 +252,47 @@ async fn run(
                         docker.rename_container(&id, options).await
                     }
                 };
-                match result {
+                let error = match result {
                     Ok(()) => {
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status(format!("容器操作完成：{id}")),
+                            EngineEvent::Status(tf!(
+                                "{label}完成：{p0}",
+                                label = label,
+                                p0 = short_id(&id)
+                            )),
                         );
-                        refresh_containers(&docker, true, &events, &waker).await;
+                        None
                     }
-                    Err(error) => error_event(&events, &waker, "容器操作失败", error),
-                }
+                    Err(error) => {
+                        // Only the failure is worth the status bar; the page reads the same
+                        // message from the event below.
+                        emit(
+                            &events,
+                            &waker,
+                            EngineEvent::Error(tf!(
+                                "{label}失败：{error}",
+                                label = label,
+                                error = error
+                            )),
+                        );
+                        Some(error.to_string())
+                    }
+                };
+                // However the command ended, the page stops drawing it as in flight and the list
+                // is asked again: a failed stop may still have left the container in another
+                // state.
+                emit(
+                    &events,
+                    &waker,
+                    EngineEvent::ContainerActionDone {
+                        id: id.clone(),
+                        action: done,
+                        error,
+                    },
+                );
+                refresh_containers(&docker, true, &events, &waker).await;
             }
             EngineCommand::ImageAction { id, action } => {
                 let result = match action {
@@ -282,11 +316,11 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status("镜像操作完成".to_owned()),
+                            EngineEvent::Status(tr("镜像操作完成").to_owned()),
                         );
                         refresh_images(&docker, &events, &waker).await;
                     }
-                    Err(error) => error_event(&events, &waker, "镜像操作失败", error),
+                    Err(error) => error_event(&events, &waker, tr("镜像操作失败"), error),
                 }
             }
             EngineCommand::CreateContainer(params) => {
@@ -295,11 +329,11 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status(format!("容器已创建：{}", short_id(&id))),
+                            EngineEvent::Status(tf!("容器已创建：{p0}", p0 = short_id(&id))),
                         );
                         refresh_containers(&docker, true, &events, &waker).await;
                     }
-                    Err(error) => error_event(&events, &waker, "创建容器失败", error),
+                    Err(error) => error_event(&events, &waker, tr("创建容器失败"), error),
                 }
             }
             EngineCommand::PullImage(reference) => {
@@ -318,7 +352,7 @@ async fn run(
                             }
                         }
                         Err(error) => {
-                            error_event(&events, &waker, "拉取镜像失败", error);
+                            error_event(&events, &waker, tr("拉取镜像失败"), error);
                             break;
                         }
                     }
@@ -326,12 +360,12 @@ async fn run(
                 emit(
                     &events,
                     &waker,
-                    EngineEvent::Status(format!("拉取完成：{reference}")),
+                    EngineEvent::Status(tf!("拉取完成：{reference}", reference = reference)),
                 );
                 refresh_images(&docker, &events, &waker).await;
             }
             EngineCommand::BuildImage(params) => {
-                let title = format!("构建镜像 {}", params.tag.trim());
+                let title = tf!("构建镜像 {p0}", p0 = params.tag.trim());
                 let mut output = String::new();
                 let mut ok = true;
                 let archive = match build_context_archive(&params) {
@@ -398,7 +432,7 @@ async fn run(
                     emit(
                         &events,
                         &waker,
-                        EngineEvent::Status(format!("{title} 完成")),
+                        EngineEvent::Status(tf!("{title} 完成", title = title)),
                     );
                     refresh_images(&docker, &events, &waker).await;
                 }
@@ -409,7 +443,7 @@ async fn run(
                         let projects = parse_compose_projects(&text);
                         emit(&events, &waker, EngineEvent::ComposeProjects(projects));
                     }
-                    Err(error) => error_event(&events, &waker, "读取 Compose 项目", error),
+                    Err(error) => error_event(&events, &waker, tr("读取 Compose 项目"), error),
                 }
             }
             EngineCommand::ComposeAction { dir, action } => {
@@ -460,7 +494,7 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status(format!("{title} 完成")),
+                            EngineEvent::Status(tf!("{title} 完成", title = title)),
                         );
                     }
                     Err(error) => {
@@ -495,11 +529,11 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status(format!("网络已创建：{name}")),
+                            EngineEvent::Status(tf!("网络已创建：{name}", name = name)),
                         );
                         refresh_networks(&docker, &events, &waker).await;
                     }
-                    Err(error) => error_event(&events, &waker, "创建网络失败", error),
+                    Err(error) => error_event(&events, &waker, tr("创建网络失败"), error),
                 }
             }
             EngineCommand::RemoveNetwork(name) => match docker.remove_network(&name).await {
@@ -507,11 +541,11 @@ async fn run(
                     emit(
                         &events,
                         &waker,
-                        EngineEvent::Status(format!("网络已删除：{name}")),
+                        EngineEvent::Status(tf!("网络已删除：{name}", name = name)),
                     );
                     refresh_networks(&docker, &events, &waker).await;
                 }
-                Err(error) => error_event(&events, &waker, "删除网络失败", error),
+                Err(error) => error_event(&events, &waker, tr("删除网络失败"), error),
             },
             EngineCommand::ConnectNetwork { network, container } => {
                 let config = NetworkConnectRequest {
@@ -523,11 +557,11 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status("容器已接入网络".to_owned()),
+                            EngineEvent::Status(tr("容器已接入网络").to_owned()),
                         );
                         refresh_networks(&docker, &events, &waker).await;
                     }
-                    Err(error) => error_event(&events, &waker, "接入网络失败", error),
+                    Err(error) => error_event(&events, &waker, tr("接入网络失败"), error),
                 }
             }
             EngineCommand::DisconnectNetwork { network, container } => {
@@ -540,11 +574,11 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status("容器已断开网络".to_owned()),
+                            EngineEvent::Status(tr("容器已断开网络").to_owned()),
                         );
                         refresh_networks(&docker, &events, &waker).await;
                     }
-                    Err(error) => error_event(&events, &waker, "断开网络失败", error),
+                    Err(error) => error_event(&events, &waker, tr("断开网络失败"), error),
                 }
             }
             EngineCommand::CreateVolume { name, driver } => {
@@ -558,11 +592,11 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status(format!("数据卷已创建：{name}")),
+                            EngineEvent::Status(tf!("数据卷已创建：{name}", name = name)),
                         );
                         refresh_volumes(&docker, &events, &waker).await;
                     }
-                    Err(error) => error_event(&events, &waker, "创建数据卷失败", error),
+                    Err(error) => error_event(&events, &waker, tr("创建数据卷失败"), error),
                 }
             }
             EngineCommand::RemoveVolume(name) => {
@@ -572,11 +606,11 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status(format!("数据卷已删除：{name}")),
+                            EngineEvent::Status(tf!("数据卷已删除：{name}", name = name)),
                         );
                         refresh_volumes(&docker, &events, &waker).await;
                     }
-                    Err(error) => error_event(&events, &waker, "删除数据卷失败", error),
+                    Err(error) => error_event(&events, &waker, tr("删除数据卷失败"), error),
                 }
             }
             EngineCommand::Prune(target) => {
@@ -603,7 +637,7 @@ async fn run(
                             Ok(value) => {
                                 report.insert("containers".to_owned(), json!(value));
                             }
-                            Err(error) => error_event(&events, &waker, "清理容器", error),
+                            Err(error) => error_event(&events, &waker, tr("清理容器"), error),
                         }
                         match docker
                             .prune_images(None::<bollard::query_parameters::PruneImagesOptions>)
@@ -612,13 +646,13 @@ async fn run(
                             Ok(value) => {
                                 report.insert("images".to_owned(), json!(value));
                             }
-                            Err(error) => error_event(&events, &waker, "清理镜像", error),
+                            Err(error) => error_event(&events, &waker, tr("清理镜像"), error),
                         }
                         match docker.prune_networks(None).await {
                             Ok(value) => {
                                 report.insert("networks".to_owned(), json!(value));
                             }
-                            Err(error) => error_event(&events, &waker, "清理网络", error),
+                            Err(error) => error_event(&events, &waker, tr("清理网络"), error),
                         }
                         match docker
                             .prune_volumes(None::<bollard::query_parameters::PruneVolumesOptions>)
@@ -627,7 +661,7 @@ async fn run(
                             Ok(value) => {
                                 report.insert("volumes".to_owned(), json!(value));
                             }
-                            Err(error) => error_event(&events, &waker, "清理数据卷", error),
+                            Err(error) => error_event(&events, &waker, tr("清理数据卷"), error),
                         }
                         Ok(Value::Object(report))
                     }
@@ -641,21 +675,27 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::Status(format!(
-                                "清理完成，释放 {}",
-                                human_bytes(reclaimed.max(0) as u64)
+                            EngineEvent::Status(tf!(
+                                "清理完成，释放 {p0}",
+                                p0 = human_bytes(reclaimed.max(0) as u64)
                             )),
                         );
                     }
-                    Err(error) => error_event(&events, &waker, "清理失败", error),
+                    Err(error) => error_event(&events, &waker, tr("清理失败"), error),
                 }
                 refresh_all(&docker, true, &events, &waker).await;
             }
             EngineCommand::StartLogs(id) => {
                 let key = format!("logs:{id}");
-                if streams.contains_key(&key) {
+                // A log stream ends when the container stops; the entry would keep the page from
+                // following it again once the container is back up.
+                if streams
+                    .get(&key)
+                    .is_some_and(|handle| !handle.is_finished())
+                {
                     continue;
                 }
+                streams.remove(&key);
                 let docker = docker.clone();
                 let events = events.clone();
                 let waker = waker.clone();
@@ -697,7 +737,7 @@ async fn run(
                                 );
                             }
                             Err(error) => {
-                                error_event(&events, &waker, "日志流", error);
+                                error_event(&events, &waker, tr("日志流"), error);
                                 break;
                             }
                         }
@@ -717,9 +757,14 @@ async fn run(
             }
             EngineCommand::StartStats(id) => {
                 let key = format!("stats:{id}");
-                if streams.contains_key(&key) {
+                // As with logs: a finished stream must not block a new one.
+                if streams
+                    .get(&key)
+                    .is_some_and(|handle| !handle.is_finished())
+                {
                     continue;
                 }
+                streams.remove(&key);
                 let docker = docker.clone();
                 let events = events.clone();
                 let waker = waker.clone();
@@ -740,7 +785,7 @@ async fn run(
                                 );
                             }
                             Err(error) => {
-                                error_event(&events, &waker, "统计流", error);
+                                error_event(&events, &waker, tr("统计流"), error);
                                 break;
                             }
                         }
@@ -760,17 +805,27 @@ async fn run(
             }
             EngineCommand::StartExec { container, command } => {
                 let key = format!("exec:{container}");
-                if streams.contains_key(&key) {
+                // A shell that exited leaves its entry behind until the page asks again; the
+                // handle says so, and the entry is replaced rather than written to.
+                if streams
+                    .get(&key)
+                    .is_some_and(|handle| !handle.is_finished())
+                {
                     if let Some(input) = executors.get_mut(&container) {
                         let _ = input.write_all(&[3u8]).await;
                     }
                     continue;
                 }
+                streams.remove(&key);
+                executors.remove(&container);
                 let config = CreateExecOptions {
                     attach_stdin: Some(true),
                     attach_stdout: Some(true),
                     attach_stderr: Some(true),
-                    tty: Some(false),
+                    // A shell without a terminal prints no prompt and no line editing, which
+                    // reads as a terminal that never opened.
+                    tty: Some(true),
+                    env: Some(vec!["TERM=xterm-256color".to_owned()]),
                     cmd: Some(split_args(&command)),
                     ..Default::default()
                 };
@@ -784,10 +839,11 @@ async fn run(
                                 exec_id: result.id.clone(),
                             },
                         );
-                        match docker
-                            .start_exec(&result.id, Some(StartExecOptions::default()))
-                            .await
-                        {
+                        let start = StartExecOptions {
+                            tty: true,
+                            ..Default::default()
+                        };
+                        match docker.start_exec(&result.id, Some(start)).await {
                             Ok(StartExecResults::Attached { mut output, input }) => {
                                 executors.insert(container.clone(), input);
                                 let events = events.clone();
@@ -805,7 +861,12 @@ async fn run(
                                                 }
                                             },
                                             Err(error) => {
-                                                error_event(&events, &waker, "exec 输出", error);
+                                                error_event(
+                                                    &events,
+                                                    &waker,
+                                                    tr("exec 输出"),
+                                                    error,
+                                                );
                                                 break;
                                             }
                                         };
@@ -830,13 +891,35 @@ async fn run(
                                 emit(
                                     &events,
                                     &waker,
-                                    EngineEvent::Status("exec 已分离运行".to_owned()),
+                                    EngineEvent::Status(tr("exec 已分离运行").to_owned()),
                                 );
                             }
-                            Err(error) => error_event(&events, &waker, "启动 exec 失败", error),
+                            Err(error) => {
+                                let message = error.to_string();
+                                error_event(&events, &waker, tr("启动 exec 失败"), &message);
+                                emit(
+                                    &events,
+                                    &waker,
+                                    EngineEvent::ExecFailed {
+                                        container: container.clone(),
+                                        message,
+                                    },
+                                );
+                            }
                         }
                     }
-                    Err(error) => error_event(&events, &waker, "创建 exec 失败", error),
+                    Err(error) => {
+                        let message = error.to_string();
+                        error_event(&events, &waker, tr("创建 exec 失败"), &message);
+                        emit(
+                            &events,
+                            &waker,
+                            EngineEvent::ExecFailed {
+                                container: container.clone(),
+                                message,
+                            },
+                        );
+                    }
                 }
             }
             EngineCommand::SendExec { container, line } => {
@@ -844,7 +927,7 @@ async fn run(
                     let mut payload = line.into_bytes();
                     payload.push(b'\n');
                     if let Err(error) = input.write_all(&payload).await {
-                        error_event(&events, &waker, "写入终端", error);
+                        error_event(&events, &waker, tr("写入终端"), error);
                     }
                 }
             }
@@ -853,6 +936,28 @@ async fn run(
                     handle.abort();
                 }
                 executors.remove(&container);
+            }
+            EngineCommand::OpenExternalTerminal { container, shell } => {
+                match open_external_terminal(&container, &shell) {
+                    Ok(terminal) => emit(
+                        &events,
+                        &waker,
+                        EngineEvent::Status(tf!("已在 {terminal} 中打开终端", terminal = terminal)),
+                    ),
+                    Err(message) => {
+                        error_event(&events, &waker, tr("打开本地终端失败"), &message);
+                        // Reuse the terminal pane's error row: the user clicked there, so that is
+                        // where the reason for a missing emulator belongs.
+                        emit(
+                            &events,
+                            &waker,
+                            EngineEvent::ExecFailed {
+                                container: container.clone(),
+                                message,
+                            },
+                        );
+                    }
+                }
             }
         }
     }
@@ -870,7 +975,7 @@ async fn refresh_overview(docker: &Docker, events: &EventSender, waker: &Waker) 
     let info = match docker.info().await {
         Ok(info) => info,
         Err(error) => {
-            error_event(events, waker, "读取 Docker 信息", error);
+            error_event(events, waker, tr("读取 Docker 信息"), error);
             return;
         }
     };
@@ -911,7 +1016,7 @@ async fn refresh_containers(docker: &Docker, all: bool, events: &EventSender, wa
             let items = list.iter().map(map_container).collect();
             emit(events, waker, EngineEvent::Containers(items));
         }
-        Err(error) => error_event(events, waker, "读取容器列表", error),
+        Err(error) => error_event(events, waker, tr("读取容器列表"), error),
     }
 }
 
@@ -935,7 +1040,7 @@ async fn refresh_images(docker: &Docker, events: &EventSender, waker: &Waker) {
                 .collect();
             emit(events, waker, EngineEvent::Images(items));
         }
-        Err(error) => error_event(events, waker, "读取镜像列表", error),
+        Err(error) => error_event(events, waker, tr("读取镜像列表"), error),
     }
 }
 
@@ -945,7 +1050,7 @@ async fn refresh_networks(docker: &Docker, events: &EventSender, waker: &Waker) 
             let items: Vec<NetworkInfo> = list.into_iter().map(map_network).collect();
             emit(events, waker, EngineEvent::Networks(items));
         }
-        Err(error) => error_event(events, waker, "读取网络列表", error),
+        Err(error) => error_event(events, waker, tr("读取网络列表"), error),
     }
 }
 
@@ -971,7 +1076,7 @@ async fn refresh_volumes(docker: &Docker, events: &EventSender, waker: &Waker) {
                 .collect();
             emit(events, waker, EngineEvent::Volumes(items));
         }
-        Err(error) => error_event(events, waker, "读取数据卷列表", error),
+        Err(error) => error_event(events, waker, tr("读取数据卷列表"), error),
     }
 }
 
@@ -1194,7 +1299,7 @@ async fn create_container(
 fn build_context_archive(params: &BuildImageParams) -> Result<Vec<u8>, String> {
     let root = PathBuf::from(&params.context);
     if !root.is_dir() {
-        return Err(format!("构建上下文不是目录：{}", root.display()));
+        return Err(tf!("构建上下文不是目录：{p0}", p0 = root.display()));
     }
     let ignore_file = root.join(".dockerignore");
     let patterns = if ignore_file.exists() {
@@ -1240,6 +1345,241 @@ fn build_context_archive(params: &BuildImageParams) -> Result<Vec<u8>, String> {
     builder.into_inner().map_err(|error| error.to_string())
 }
 
+/// One of the emulators the platform ships with, and the arguments it expects before a command.
+struct TerminalSpec {
+    program: &'static str,
+    prefix: &'static [&'static str],
+    /// Some emulators' `-e` takes a single quoted string rather than a command with argv.
+    quote_command: bool,
+}
+
+#[cfg(target_os = "linux")]
+const TERMINALS: &[TerminalSpec] = &[
+    TerminalSpec {
+        program: "deepin-terminal",
+        prefix: &["-e"],
+        quote_command: true,
+    },
+    TerminalSpec {
+        program: "gnome-terminal",
+        prefix: &["--"],
+        quote_command: false,
+    },
+    TerminalSpec {
+        program: "konsole",
+        prefix: &["-e"],
+        quote_command: false,
+    },
+    TerminalSpec {
+        program: "kitty",
+        prefix: &["-e"],
+        quote_command: false,
+    },
+    TerminalSpec {
+        program: "wezterm",
+        prefix: &["start", "--"],
+        quote_command: false,
+    },
+    TerminalSpec {
+        program: "alacritty",
+        prefix: &["-e"],
+        quote_command: false,
+    },
+    TerminalSpec {
+        program: "xfce4-terminal",
+        prefix: &["-e"],
+        quote_command: true,
+    },
+    TerminalSpec {
+        program: "tilix",
+        prefix: &["-e"],
+        quote_command: true,
+    },
+    TerminalSpec {
+        program: "mate-terminal",
+        prefix: &["-e"],
+        quote_command: true,
+    },
+    TerminalSpec {
+        program: "lxterminal",
+        prefix: &["-e"],
+        quote_command: true,
+    },
+    TerminalSpec {
+        program: "xterm",
+        prefix: &["-e"],
+        quote_command: false,
+    },
+    TerminalSpec {
+        program: "x-terminal-emulator",
+        prefix: &["-e"],
+        quote_command: false,
+    },
+];
+
+#[cfg(target_os = "macos")]
+const TERMINALS: &[TerminalSpec] = &[
+    TerminalSpec {
+        program: "wezterm",
+        prefix: &["start", "--"],
+        quote_command: false,
+    },
+    TerminalSpec {
+        program: "kitty",
+        prefix: &["-e"],
+        quote_command: false,
+    },
+    TerminalSpec {
+        program: "alacritty",
+        prefix: &["-e"],
+        quote_command: false,
+    },
+    TerminalSpec {
+        program: "xterm",
+        prefix: &["-e"],
+        quote_command: false,
+    },
+];
+
+#[cfg(target_os = "windows")]
+const TERMINALS: &[TerminalSpec] = &[
+    TerminalSpec {
+        program: "wt",
+        prefix: &[],
+        quote_command: false,
+    },
+    TerminalSpec {
+        // The empty string is the `start` title, so argv never gets mistaken for one.
+        program: "cmd",
+        prefix: &["/C", "start", ""],
+        quote_command: false,
+    },
+];
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+const TERMINALS: &[TerminalSpec] = &[];
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path)
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(windows)]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
+}
+
+/// Looks in PATH without launching anything: probing by spawning `--version` would block the
+/// worker for every candidate, and a failed spawn is indistinguishable from a bad command line.
+fn find_program(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    #[cfg(windows)]
+    let extensions = ["", ".exe", ".cmd", ".bat"];
+    #[cfg(not(windows))]
+    let extensions = [""];
+    for dir in std::env::split_paths(&path) {
+        for extension in extensions {
+            let candidate = dir.join(format!("{name}{extension}"));
+            if is_executable(&candidate) {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// POSIX quoting, used only for emulators whose `-e` takes one command string.
+fn shell_quote(value: &str) -> String {
+    if !value.is_empty()
+        && value.chars().all(|ch| {
+            ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | '/' | ':' | '=' | '+')
+        })
+    {
+        value.to_owned()
+    } else {
+        format!("'{}'", value.replace('\'', "'\\''"))
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn applescript_quote(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[cfg(target_os = "macos")]
+fn launch_apple_terminal(command: &str) -> Option<String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let iterm = Path::new("/Applications/iTerm.app").is_dir()
+        || home
+            .as_ref()
+            .is_some_and(|dir| dir.join("Applications/iTerm.app").is_dir());
+    let script = if iterm {
+        format!(
+            "tell application \"iTerm\"\n  activate\n  create window with default profile command {}\nend tell",
+            applescript_quote(command)
+        )
+    } else if Path::new("/System/Applications/Utilities/Terminal.app").is_dir()
+        || Path::new("/Applications/Utilities/Terminal.app").is_dir()
+    {
+        format!(
+            "tell application \"Terminal\"\n  activate\n  do script {}\nend tell",
+            applescript_quote(command)
+        )
+    } else {
+        return None;
+    };
+    let ok = ProcessCommand::new("osascript")
+        .args(["-e", &script])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    ok.then(|| if iterm { "iTerm" } else { "Terminal" }.to_owned())
+}
+
+/// Spawns a real terminal running `docker exec -it`. Returns the emulator's name for the status
+/// bar. A dropped `Child` would stay a zombie until the app exits, so a tiny waiter reaps it.
+fn open_external_terminal(container: &str, shell: &str) -> Result<String, String> {
+    if find_program("docker").is_none() {
+        return Err(tr("未找到 docker 命令，请先把 Docker 加入 PATH").to_owned());
+    }
+    let mut docker_args = vec!["exec".to_owned(), "-it".to_owned(), container.to_owned()];
+    docker_args.extend(split_args(shell));
+    let command_text = std::iter::once("docker".to_owned())
+        .chain(docker_args.iter().cloned())
+        .map(|arg| shell_quote(&arg))
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    for spec in TERMINALS {
+        let Some(program) = find_program(spec.program) else {
+            continue;
+        };
+        let mut command = ProcessCommand::new(program);
+        command.args(spec.prefix);
+        if spec.quote_command {
+            command.arg(&command_text);
+        } else {
+            command.args(&docker_args);
+        }
+        if let Ok(mut child) = command.spawn() {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            return Ok(spec.program.to_owned());
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Some(app) = launch_apple_terminal(&command_text) {
+        return Ok(app);
+    }
+
+    Err(tr("没有找到可用的终端模拟器").to_owned())
+}
+
 fn run_compose(args: &[&str], cwd: Option<&str>) -> Result<(bool, String), String> {
     let mut command = ProcessCommand::new("docker");
     command.args(args);
@@ -1248,7 +1588,7 @@ fn run_compose(args: &[&str], cwd: Option<&str>) -> Result<(bool, String), Strin
     }
     let output = command
         .output()
-        .map_err(|error| format!("无法执行 docker compose：{error}"))?;
+        .map_err(|error| tf!("无法执行 docker compose：{error}", error = error))?;
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !stderr.is_empty() {
@@ -1297,5 +1637,57 @@ fn compose_action_name(action: &ComposeAction) -> &'static str {
         ComposeAction::Ps => "ps",
         ComposeAction::Pull => "pull",
         ComposeAction::Config => "config",
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod terminal_tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn opens_the_first_available_emulator_with_a_docker_exec_command() {
+        let dir = std::env::temp_dir().join(format!("cubic-terminal-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let script = |name: &str, body: &str| {
+            let path = dir.join(name);
+            fs::write(&path, body).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        script("docker", "#!/bin/sh\nexit 0\n");
+        let log = dir.join("argv");
+        script(
+            "deepin-terminal",
+            &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > {}\n", log.display()),
+        );
+        let original = std::env::var_os("PATH");
+        // SAFETY: this process has no other thread reading PATH; the test restores it below.
+        unsafe {
+            std::env::set_var("PATH", format!("{}:/usr/bin:/bin", dir.display()));
+        }
+        let result = open_external_terminal("abc123", "/bin/sh -l");
+        // SAFETY: same single-threaded window as above.
+        unsafe {
+            match original {
+                Some(path) => std::env::set_var("PATH", path),
+                None => std::env::remove_var("PATH"),
+            }
+        }
+        assert_eq!(result.unwrap(), "deepin-terminal");
+        // The waiter reaps the child in the background; give the script a moment to write.
+        let mut written = String::new();
+        for _ in 0..50 {
+            if let Ok(text) = fs::read_to_string(&log)
+                && text.lines().count() == 2
+            {
+                written = text;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(written.trim(), "-e\ndocker exec -it abc123 /bin/sh -l");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

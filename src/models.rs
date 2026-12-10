@@ -1,5 +1,7 @@
 //! UI-facing data types and the message protocol between the UI thread and the Docker worker.
 
+use crate::i18n::tr;
+use crate::tf;
 use serde_json::Value;
 
 #[derive(Debug, Clone, Default)]
@@ -101,6 +103,37 @@ pub enum ContainerAction {
     Rename { name: String },
 }
 
+impl ContainerAction {
+    /// The verb the page puts on the action: "启动", "停止", …
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Start => tr("启动"),
+            Self::Stop => tr("停止"),
+            Self::Restart => tr("重启"),
+            Self::Pause => tr("暂停"),
+            Self::Unpause => tr("继续"),
+            Self::Kill => tr("结束进程"),
+            Self::Remove { .. } => tr("删除"),
+            Self::Rename { .. } => tr("重命名"),
+        }
+    }
+
+    /// What the container is doing while the action runs, as its state column says it:
+    /// "启动中", "重启中", … — the words Docker itself would report as a state.
+    pub fn progress_label(&self) -> &'static str {
+        match self {
+            Self::Start => tr("启动中"),
+            Self::Stop => tr("停止中"),
+            Self::Restart => tr("重启中"),
+            Self::Pause => tr("暂停中"),
+            Self::Unpause => tr("恢复中"),
+            Self::Kill => tr("结束中"),
+            Self::Remove { .. } => tr("删除中"),
+            Self::Rename { .. } => tr("重命名中"),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum ImageAction {
     Remove { force: bool },
@@ -158,8 +191,12 @@ pub enum ComposeAction {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum EngineCommand {
-    RefreshAll { all_containers: bool },
-    RefreshContainers { all: bool },
+    RefreshAll {
+        all_containers: bool,
+    },
+    RefreshContainers {
+        all: bool,
+    },
     RefreshImages,
     RefreshNetworks,
     RefreshVolumes,
@@ -167,27 +204,60 @@ pub enum EngineCommand {
     InspectImage(String),
     InspectNetwork(String),
     InspectVolume(String),
-    ContainerAction { id: String, action: ContainerAction },
-    ImageAction { id: String, action: ImageAction },
+    ContainerAction {
+        id: String,
+        action: ContainerAction,
+    },
+    ImageAction {
+        id: String,
+        action: ImageAction,
+    },
     CreateContainer(ContainerCreateParams),
     PullImage(String),
     BuildImage(BuildImageParams),
     ComposeList,
-    ComposeAction { dir: String, action: ComposeAction },
-    CreateNetwork { name: String, driver: String },
+    ComposeAction {
+        dir: String,
+        action: ComposeAction,
+    },
+    CreateNetwork {
+        name: String,
+        driver: String,
+    },
     RemoveNetwork(String),
-    ConnectNetwork { network: String, container: String },
-    DisconnectNetwork { network: String, container: String },
-    CreateVolume { name: String, driver: String },
+    ConnectNetwork {
+        network: String,
+        container: String,
+    },
+    DisconnectNetwork {
+        network: String,
+        container: String,
+    },
+    CreateVolume {
+        name: String,
+        driver: String,
+    },
     RemoveVolume(String),
     Prune(PruneTarget),
     StartLogs(String),
     StopLogs(String),
     StartStats(String),
     StopStats(String),
-    StartExec { container: String, command: String },
-    SendExec { container: String, line: String },
+    StartExec {
+        container: String,
+        command: String,
+    },
+    SendExec {
+        container: String,
+        line: String,
+    },
     StopExec(String),
+    /// Open a shell in `container` with the platform's own terminal emulator, so line editing,
+    /// completion and Ctrl+C are handled by a real terminal rather than this app's input row.
+    OpenExternalTerminal {
+        container: String,
+        shell: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -218,6 +288,20 @@ pub enum EngineEvent {
     ExecOutput {
         container: String,
         text: String,
+    },
+    /// A terminal could not be opened in `container` — it is not running, or has no such shell.
+    /// The page draws `message` in the terminal pane, where the user is looking.
+    ExecFailed {
+        container: String,
+        message: String,
+    },
+    /// A command on a container has finished, whether it worked or not: the page stops showing
+    /// the container as busy. Sent for every [`ContainerAction`], or the buttons would keep
+    /// spinning.
+    ContainerActionDone {
+        id: String,
+        action: ContainerAction,
+        error: Option<String>,
     },
     DaemonEvent(String),
     StreamClosed(String),
@@ -269,13 +353,13 @@ pub fn relative_time(seconds: i64) -> String {
         .unwrap_or(0);
     let delta = (now - seconds).max(0);
     if delta < 60 {
-        "刚刚".to_owned()
+        tr("刚刚").to_owned()
     } else if delta < 3600 {
-        format!("{} 分钟前", delta / 60)
+        tf!("{p0} 分钟前", p0 = delta / 60)
     } else if delta < 86_400 {
-        format!("{} 小时前", delta / 3600)
+        tf!("{p0} 小时前", p0 = delta / 3600)
     } else {
-        format!("{} 天前", delta / 86_400)
+        tf!("{p0} 天前", p0 = delta / 86_400)
     }
 }
 

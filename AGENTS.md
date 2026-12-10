@@ -43,6 +43,14 @@ without a pointer (`CUBIC_SAMPLE=1 CUBIC_DIALOG=create-container cargo run --rel
 render -- containers /tmp/dialog.png 1000 760 1.5`). A popover declared inside a dialog draws above
 it: `ui.popover(&trigger)` is how the image field lists the local images.
 
+`CUBIC_DETAIL=<index>[:<tab>]` opens the detail sheet of that sample container (`info`, `logs`,
+`stats`, `terminal`, `inspect`), `CUBIC_CLICKS=x,y;x,y` clicks those points in turn before the
+shot, `CUBIC_TYPE=<text>` types into the field the last click focused and presses Enter, and
+`CUBIC_SETTLE` / `CUBIC_HOLD` are the frames waited between clicks and after the last one. Together
+they draw a flow the user has to click through — a terminal being connected, a command in flight —
+and can drive it against a live daemon: `CUBIC_CLICKS` on the 连接 button of a container's terminal
+is how a shell in it was last checked.
+
 `docs/*.png` are the README's screenshots, drawn from `CubicApp::sample()` — the sample set in
 `src/ui.rs`. Keep that set generic: no real container, image or path from anyone's machine, and no
 personal hostnames. Re-render them when the interface changes, at the same size:
@@ -50,6 +58,29 @@ personal hostnames. Re-render them when the interface changes, at the same size:
 ```bash
 CUBIC_SAMPLE=1 cargo run --release --example render -- containers docs/containers.png 1280 800 1.5
 CUBIC_SAMPLE=1 cargo run --release --example render -- overview docs/overview.png 1280 800 1.5
+```
+
+## Translations
+
+The interface has eight languages: `zh`, `en`, `ja`, `ko`, `de`, `fr`, `pt`, `ru`. Chinese is the
+source text and doubles as the lookup key, so a new user-visible string is written in Chinese at
+the call site: `tr("新建容器")` for a literal, `tf!("显示 {p0} / {p1} 个容器", p0 = a, p1 = b)`
+for an interpolated one. Add the same key with all seven translations to `PHRASES` in
+`src/i18n.rs`; `cargo test --lib` checks that every language has it and that the `{}` slots match.
+`tf!` renames positional slots to `{p0}`, `{p1}` and `tr` maps them back before lookup.
+
+`AppConfig::load` detects the system language **only when the settings file has no `language`
+field**, then writes it down. An app update keeps that value; never re-detect on startup and never
+overwrite a saved choice. Eight languages use `ui.select` in Settings (the theme still uses three
+radios); changing it calls `i18n::set_language`, `ui.set_locale` and `save_config` together. CPUI's
+own text uses its built-in locale for zh/ja/ko/en and English for the other five.
+
+`CUBIC_LANG=<code>` is for offscreen renders and takes effect only with a fresh config; pair it
+with a temporary `XDG_CONFIG_HOME` so a saved language cannot mask it:
+
+```bash
+XDG_CONFIG_HOME=/tmp/cubic-lang-en CUBIC_LANG=en CUBIC_SAMPLE=1 \
+  cargo run --release --example render -- settings /tmp/settings-en.png 1280 800 1.5
 ```
 
 ## CPUI 0.2 behaviour worth knowing
@@ -63,9 +94,13 @@ These cost real debugging time; they are not bugs in this app.
 - `ui.sidebar_item` (and `Style::item` behind it) paints hovered and current rows with
   `theme.muted`. On a rail whose background is also `theme.muted` nothing shows at all — the
   sidebar scopes a deeper theme with `ui.with_theme` for that reason.
-- `ui.table` draws the frame and the line under the header, and **nothing between rows**. Row
-  dividers are ours: `CubicApp::row_title` spans the row with a zero-width strut and hangs a rule
-  from the cell's bottom edge.
+- `ui.table` draws the frame and the line under the header, and **nothing between rows**. Leave it
+  that way: a rule between rows has to be faked with an absolutely positioned node and a strut of
+  the row's height, and the tables read better without one.
+- A resizable column keeps its dragged width only if the caller holds it: bind
+  `Table::column_widths` to a `Vec<f32>` that outlives the frame (one per table, on `CubicApp`),
+  or the widths are forgotten as soon as the table stops being drawn. A negative entry means "as
+  declared", which is also what a double click on the header restores.
 - One logical pixel is not one device pixel: use `1.0 / ui.scale_factor()` for hairlines, or a
   1.5x display draws a two-pixel line that reads as heavy.
 - `ui.available_width()` is the current parent's **content** width — page padding is already
@@ -73,15 +108,24 @@ These cost real debugging time; they are not bugs in this app.
 - `Text::truncate()` only sets `wrap = false`. It does nothing unless the parent's width is
   definite, which is why the first cell of a table puts the text straight in the cell rather than
   in a wrapping container.
-- Absolute positioning is relative to the parent node, and a row's cells are centred in the row, so
-  anything that has to reach the row's bottom edge needs a strut of the row's height first.
 
 ## Conventions
 
 - Share numbers: `PAGE_PADDING`, `COLUMN_GAP` and the layout helpers exist so the pages do not
   repeat magic values.
-- Chinese interface text, consistent with the existing pages (概览 / 容器 / 镜像 / 网络 / 数据卷 /
-  Compose / 构建镜像 / 事件 / 设置). Terminology is not translated per page.
+- More than three choices go in a dropdown (`ui.select`), not a row of radios; three or fewer
+  stay radios (the theme is the example).
+- A labelled control is a field, not a row of its own: `ui.form()` holds the `ui.field(...)` calls
+  of one group, so the labels measure into a single column and the label names the control for
+  assistive technology. Nothing hand-sets a label width.
+- Read-only label/value pairs use `CubicApp::info_rows` instead: a form right-aligns labels around
+  controls, which leaves a ragged edge with plain values. That helper gives every label the same
+  left edge and widens the column for longer translations.
+- Draw with the widget the framework has. If CPUI offers nothing for a look — a row rule, say —
+  the page goes without it rather than assembling one from absolutely positioned nodes.
+- Chinese source text for the interface, consistent with the existing pages (概览 / 容器 / 镜像 /
+  网络 / 数据卷 / Compose / 构建镜像 / 事件 / 设置), looked up through `tr` / `tf!`. Terminology is
+  not translated per page; see Translations above.
 - Conventional commits, English, imperative mood, one logical change each. Do not amend or force
   push.
 - `target/`, `*.bundle` and `.workbuddy/` stay uncommitted (see `.gitignore`).

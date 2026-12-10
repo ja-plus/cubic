@@ -34,7 +34,11 @@ them — so they can be regenerated at any time with `CUBIC_SAMPLE=1` (see Devel
 - **Build** — build an image from a Dockerfile and build context through the Engine API, with
   tag and `--no-cache`.
 - **Events** — the daemon's own event stream, which also refreshes the touched pages.
-- **Settings** — theme (follow the system, light, dark) and a remembered window size.
+- **Settings** — theme (follow the system, light, dark), interface language and a remembered
+  window size.
+- **Languages** — 简体中文, English, 日本語, 한국어, Deutsch, Français, Português and Русский.
+  The system language is chosen once on first launch; updates keep the saved choice, and Settings
+  can change it at any time.
 
 ## Requirements
 
@@ -70,7 +74,8 @@ Settings live in one JSON file, written when they change:
 | macOS | `~/Library/Application Support/cubic/config.json` |
 | Windows | `%APPDATA%\cubic\config.json` |
 
-It holds the theme, the window size and the last Compose / build inputs.
+It holds the theme, the chosen language, the window size and the last Compose / build inputs.
+The language is written on first launch from the system preference; later updates only read it.
 
 ## Project layout
 
@@ -79,6 +84,7 @@ It holds the theme, the window size and the last Compose / build inputs.
 | `src/main.rs` | window options and the entry point |
 | `src/lib.rs` | module list |
 | `src/config.rs` | the settings file, theme mode and window size helpers |
+| `src/i18n.rs` | the eight interface languages, system-language detection and `tr` / `tf!` |
 | `src/engine.rs` | the worker thread: a current-thread tokio runtime and the bollard calls |
 | `src/models.rs` | the data types, plus the `EngineCommand` / `EngineEvent` the halves exchange |
 | `src/ui.rs` | the whole CPUI interface |
@@ -106,6 +112,9 @@ without Docker:
 CUBIC_SAMPLE=1 cargo run --release --example render -- containers docs/containers.png 1280 800 1.5
 ```
 
+Set `CUBIC_LANG=en` (or another language code) with a fresh `XDG_CONFIG_HOME` to render a page
+in that language; a saved language always wins over the environment.
+
 See [AGENTS.md](AGENTS.md) for the conventions this codebase follows, including the CPUI quirks
 worth knowing before touching the tables or the sidebar.
 
@@ -113,7 +122,8 @@ worth knowing before touching the tables or the sidebar.
 
 - No Swarm, no registry login, no remote contexts.
 - Compose commands need the `docker` binary on `PATH`; everything else uses the Engine API.
-- The interface is Chinese only — there is no i18n layer yet.
+- CPUI's own text (file-dialog titles, edit menus) follows the language where CPUI has a built-in
+  locale (Chinese, Japanese, Korean); the other five use CPUI's English fallback.
 
 ## License
 
