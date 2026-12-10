@@ -1,12 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#45aaf5"/>
-      <stop offset="1" stop-color="#1363d6"/>
+    <linearGradient id="plate" x1="0.12" y1="0" x2="0.88" y2="1">
+      <stop offset="0" stop-color="#4db2fb"/>
+      <stop offset="0.55" stop-color="#1a6fe0"/>
+      <stop offset="1" stop-color="#0b46ad"/>
     </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.20"/>
+      <stop offset="0.42" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.56" cy="0.46" r="0.52">
+      <stop offset="0" stop-color="#bfe4ff" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#bfe4ff" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="box" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#e4f0ff"/>
+      <stop offset="1" stop-color="#dcebfd"/>
+    </linearGradient>
+    <linearGradient id="fin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe5ff"/>
+      <stop offset="1" stop-color="#9cc4f8"/>
     </linearGradient>
     <clipPath id="plateClip">
       <rect x="0" y="0" width="512" height="512" rx="112"/>
@@ -14,42 +27,52 @@
   </defs>
 
   <g clip-path="url(#plateClip)">
-    <!-- 底板 -->
-    <rect x="0" y="0" width="512" height="512" fill="url(#plate)"/>
-    <!-- 顶部高光 -->
-    <ellipse cx="256" cy="-30" rx="340" ry="200" fill="#ffffff" opacity="0.10"/>
+    <!-- plate -->
+    <rect width="512" height="512" fill="url(#plate)"/>
+    <rect width="512" height="512" fill="url(#glow)"/>
+    <rect width="512" height="512" fill="url(#sheen)"/>
 
-    <!-- 集装箱堆 -->
+    <!-- swell -->
+    <path d="M 0 432 Q 64 410 128 432 T 256 432 T 384 432 T 512 432 V 512 H 0 Z"
+          fill="#ffffff" opacity="0.16"/>
+    <path d="M 0 470 Q 64 450 128 470 T 256 470 T 384 470 T 512 470 V 512 H 0 Z"
+          fill="#ffffff" opacity="0.14"/>
+
+    <!-- pectoral fin, behind the body -->
+    <path d="M 306 388 C 306 420 280 444 244 448 C 246 414 270 390 306 388 Z"
+          fill="url(#fin)"/>
+
+    <!-- whale: tail stock and body in one outline -->
+    <path d="M 112 196 C 136 240 170 264 206 264 C 222 264 230 250 252 250 H 384
+             C 432 250 462 284 462 324 C 462 366 430 398 380 398 H 292
+             C 226 398 180 366 154 322 C 134 288 104 248 88 204 Z"
+          fill="#ffffff"/>
+
+    <!-- flukes -->
+    <path d="M 110 236 C 66 228 38 192 34 132 C 78 136 104 164 110 196
+             C 116 164 142 136 186 132 C 182 192 154 228 110 236 Z"
+          fill="#ffffff"/>
+
+    <!-- face -->
+    <path d="M 396 350 Q 420 364 442 348" fill="none" stroke="#1a6fe0"
+          stroke-width="7" stroke-linecap="round" opacity="0.38"/>
+    <circle cx="412" cy="314" r="10" fill="#145fd0"/>
+
+    <!-- containers -->
     <g fill="url(#box)">
-      <rect x="196" y="224" width="46" height="42" rx="7"/>
-      <rect x="250" y="224" width="46" height="42" rx="7"/>
-      <rect x="304" y="224" width="46" height="42" rx="7"/>
-      <rect x="358" y="224" width="46" height="42" rx="7"/>
-      <rect x="223" y="174" width="46" height="42" rx="7"/>
-      <rect x="277" y="174" width="46" height="42" rx="7"/>
-      <rect x="331" y="174" width="46" height="42" rx="7"/>
-      <rect x="250" y="124" width="46" height="42" rx="7"/>
-      <rect x="304" y="124" width="46" height="42" rx="7"/>
+      <rect x="244" y="204" width="46" height="44" rx="8"/>
+      <rect x="298" y="204" width="46" height="44" rx="8"/>
+      <rect x="352" y="204" width="46" height="44" rx="8"/>
+      <rect x="271" y="152" width="46" height="44" rx="8"/>
+      <rect x="325" y="152" width="46" height="44" rx="8"/>
     </g>
-
-    <!-- 尾柄：从身体内部伸出，向上弯曲 -->
-    <path d="M 250 330 C 190 330 134 292 128 218"
-          fill="none" stroke="#ffffff" stroke-width="54" stroke-linecap="round"/>
-
-    <!-- 尾鳍两叶 -->
-    <path fill="#ffffff" d="M 128 240 C 92 234 56 202 50 154 C 90 154 120 180 128 212 Z"/>
-    <path fill="#ffffff" d="M 128 240 C 164 234 200 202 206 154 C 166 154 136 180 128 212 Z"/>
-
-    <!-- 鲸鱼身体 -->
-    <path fill="#ffffff" d="M 150 266 H 394 C 430 266 454 290 454 318 C 454 348 430 372 394 372 H 262 C 218 372 186 352 170 318 C 160 300 150 282 150 266 Z"/>
-
-    <!-- 眼睛 -->
-    <circle cx="416" cy="312" r="9" fill="#1363d6"/>
-
-    <!-- 水波 -->
-    <path d="M 70 408 Q 105 392 140 408 T 210 408 T 280 408 T 350 408 T 420 408 T 490 408"
-          fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" opacity="0.32"/>
-    <path d="M 110 444 Q 145 430 180 444 T 250 444 T 320 444 T 390 444 T 460 444"
-          fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" opacity="0.18"/>
+    <!-- container doors: one seam each, kept faint so it disappears when small -->
+    <g fill="none" stroke="#9cc6f7" stroke-width="4" stroke-linecap="round" opacity="0.55">
+      <path d="M 267 216 V 236"/>
+      <path d="M 321 216 V 236"/>
+      <path d="M 375 216 V 236"/>
+      <path d="M 294 164 V 184"/>
+      <path d="M 348 164 V 184"/>
+    </g>
   </g>
 </svg>
