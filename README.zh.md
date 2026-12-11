@@ -3,7 +3,7 @@
   <h1>Cubic</h1>
   <p><strong>一个二进制文件装下的原生 Docker 桌面管理器。</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-v0.1.0-blue" alt="版本 v0.1.0" /></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-v0.1.1-blue" alt="版本 v0.1.1" /></a>
     <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.89%2B-orange?logo=rust&amp;logoColor=white" alt="Rust 1.89+" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey" alt="Linux、macOS 和 Windows" />
     <a href="https://cpui.io"><img src="https://img.shields.io/badge/UI-CPUI%200.2-5B8FF9" alt="CPUI 0.2" /></a>
@@ -68,7 +68,7 @@ cargo run --release
 ```bash
 cargo install cargo-packager --locked
 cargo packager --release --formats deb
-sudo dpkg -i target/release/cubic_0.1.0_amd64.deb
+sudo dpkg -i target/release/cubic_0.1.1_amd64.deb
 ```
 
 推送 `v*` 标签会触发 `.github/workflows/release.yml` 构建全部四个目标：Linux 出 `.deb` 和

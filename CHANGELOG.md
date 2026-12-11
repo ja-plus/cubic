@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-11
+
+### Added
+
+- Release workflow builds every platform: a `.deb` and an AppImage on Linux, an MSI and an NSIS
+  `.exe` on Windows, and `.app` + `.dmg` bundles on both Apple Silicon and Intel macOS. Packages
+  are attached to the GitHub release for the tag, with generated release notes.
+- English and Chinese READMEs document the release workflow and local packaging commands.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
