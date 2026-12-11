@@ -51,13 +51,18 @@ they draw a flow the user has to click through — a terminal being connected, a
 and can drive it against a live daemon: `CUBIC_CLICKS` on the 连接 button of a container's terminal
 is how a shell in it was last checked.
 
-`docs/*.png` are the README's screenshots, drawn from `CubicApp::sample()` — the sample set in
+`docs/*.png` are the README screenshots, drawn from `CubicApp::sample()` — the sample set in
 `src/ui.rs`. Keep that set generic: no real container, image or path from anyone's machine, and no
-personal hostnames. Re-render them when the interface changes, at the same size:
+personal hostnames. `README.md` (English) uses the `-en` copies; `README.zh.md` uses the plain
+ones. Re-render both languages when the interface changes, at the same size:
 
 ```bash
 CUBIC_SAMPLE=1 cargo run --release --example render -- containers docs/containers.png 1280 800 1.5
 CUBIC_SAMPLE=1 cargo run --release --example render -- overview docs/overview.png 1280 800 1.5
+XDG_CONFIG_HOME=/tmp/cubic-lang-en CUBIC_LANG=en CUBIC_SAMPLE=1 \
+  cargo run --release --example render -- containers docs/containers-en.png 1280 800 1.5
+XDG_CONFIG_HOME=/tmp/cubic-lang-en CUBIC_LANG=en CUBIC_SAMPLE=1 \
+  cargo run --release --example render -- overview docs/overview-en.png 1280 800 1.5
 ```
 
 ## Translations

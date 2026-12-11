@@ -1,44 +1,54 @@
-# Cubic
+<div align="center">
+  <img src="icons/128x128.png" alt="Cubic icon" width="88" />
+  <h1>Cubic</h1>
+  <p><strong>A native Docker desktop that fits in one binary.</strong></p>
+  <p>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-v0.1.0-blue" alt="version v0.1.0" /></a>
+    <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.89%2B-orange?logo=rust&amp;logoColor=white" alt="Rust 1.89+" /></a>
+    <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey" alt="Linux, macOS and Windows" />
+    <a href="https://cpui.io"><img src="https://img.shields.io/badge/UI-CPUI%200.2-5B8FF9" alt="CPUI 0.2" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="Apache-2.0 license" /></a>
+  </p>
+  <p><a href="README.zh.md">中文</a> · <strong>English</strong> · <a href="CHANGELOG.md">Changelog</a></p>
+</div>
 
-A native Docker desktop manager for Linux, macOS and Windows, written in Rust and drawn with
-[CPUI](https://cpui.io) — every pixel is rendered on the CPU, so the app is one small binary with
-no web view, no GPU and no Node runtime.
+Cubic is a Docker desktop manager for Linux, macOS and Windows. Its interface is drawn on the CPU
+with [CPUI](https://cpui.io) — no WebView, no GPU and no Node runtime — and it talks to Docker
+through [bollard](https://crates.io/crates/bollard). Compose commands use the `docker` CLI.
 
-It talks to the Docker Engine API through [bollard](https://crates.io/crates/bollard); Compose
-projects shell out to the `docker` CLI.
-
-```
-概览 · 容器 · 镜像 · 网络 · 数据卷 · Compose · 构建镜像 · 事件 · 设置
-```
+<p align="center"><code>Overview · Containers · Images · Networks · Volumes · Compose · Build image · Events · Settings</code></p>
 
 ## Screenshots
 
-![The containers page: a filterable list with state badges, ports, ages and short IDs](docs/containers.png)
+<p align="center">
+  <img src="docs/containers-en.png" alt="Cubic containers page" width="49%" />
+  <img src="docs/overview-en.png" alt="Cubic overview page" width="49%" />
+</p>
 
-![The overview page: engine and API version, kernel, storage driver, and the resource counts](docs/overview.png)
+<p align="center">
+  <sub>Containers — filterable list with state badges, ports, ages and short IDs · Overview — engine and API versions, kernel, storage driver and resource counts</sub>
+</p>
 
-Both are drawn by `examples/render.rs` from sample data — no daemon, no real containers behind
-them — so they can be regenerated at any time with `CUBIC_SAMPLE=1` (see Development below).
+Both images are drawn by `examples/render.rs` from sample data — no daemon, no real containers —
+so they can be regenerated at any time with `CUBIC_SAMPLE=1` (see [Development](#development)).
 
-## Features
+## Highlights
 
-- **Overview** — engine version, API version, OS, kernel, storage driver and resource counts.
-- **Containers** — list and filter, start / stop / restart / pause, logs, live stats, an exec
-  terminal, inspect, rename, delete, and create with an image picked from the local ones (or any
-  reference typed in), ports, volumes, environment, command, entrypoint, network, restart policy,
-  memory, CPU limit, user, workdir, labels, TTY and privileged mode.
-- **Images** — pull, tag, remove, prune, and inspect.
-- **Networks and volumes** — create and remove; a network can also take an existing container.
-- **Compose** — list projects from `docker compose ls`, then up / down / restart / pull / logs
-  with the output shown in the page.
-- **Build** — build an image from a Dockerfile and build context through the Engine API, with
-  tag and `--no-cache`.
-- **Events** — the daemon's own event stream, which also refreshes the touched pages.
-- **Settings** — theme (follow the system, light, dark), interface language and a remembered
-  window size.
-- **Languages** — 简体中文, English, 日本語, 한국어, Deutsch, Français, Português and Русский.
-  The system language is chosen once on first launch; updates keep the saved choice, and Settings
-  can change it at any time.
+| **Native and light** | **Full container control** | **Images and storage** |
+| :--- | :--- | :--- |
+| One small binary with a CPU-rendered UI. No WebView, GPU or Node runtime. | List and filter; start, stop, restart and pause; logs, live stats, an exec terminal and inspect. | Pull, tag, remove, prune and inspect images. Create and remove networks and volumes, and attach a container to a network. |
+
+| **Compose and builds** | **Events and diagnostics** | **Made to fit you** |
+| :--- | :--- | :--- |
+| List `docker compose` projects, then up / down / restart / pull / logs with output shown in the page. Build from a Dockerfile through the Engine API with a tag and `--no-cache`. | The daemon's own event stream refreshes the pages it touches; the overview shows the engine, OS, kernel, storage driver and resource counts. | Three themes, eight languages and a remembered window size. The language is chosen once on first launch and can be changed in Settings. |
+
+<details>
+<summary><strong>New container: every option in one place</strong></summary>
+
+Pick an image from the local ones or type any reference, then set ports, volumes, environment
+variables, command, entrypoint, network, restart policy, memory, CPU limit, user, workdir, labels,
+TTY and privileged mode.
+</details>
 
 ## Requirements
 
@@ -46,13 +56,13 @@ them — so they can be regenerated at any time with `CUBIC_SAMPLE=1` (see Devel
 - Rust 1.89 or newer to build (edition 2024)
 - Linux needs X11 or Wayland libraries; the deb lists them as dependencies
 
-## Build and run
+## Quick start
 
 ```bash
 cargo run --release
 ```
 
-## Install on Debian / Ubuntu
+### Debian / Ubuntu package
 
 ```bash
 cargo install cargo-packager --locked
@@ -64,12 +74,24 @@ The same metadata in `Cargo.toml` drives the other formats (`cargo packager --fo
 on macOS, `--formats nsis` on Windows). The installed app is named **Cubic**; the binary and the
 package stay lowercase `cubic`.
 
+### Windows installers
+
+Pushing a `v*` tag (or running the workflow manually) builds both an MSI and an NSIS `.exe`
+installer on `windows-latest` via `.github/workflows/windows.yml` and attaches them to the GitHub
+release. cargo-packager downloads the WiX and NSIS toolchains itself, so the runner needs no extra
+setup. To build them locally on Windows:
+
+```powershell
+cargo install cargo-packager --locked
+cargo packager --release --formats wix,nsis
+```
+
 ## Configuration
 
 Settings live in one JSON file, written when they change:
 
 | Platform | Path |
-| --- | --- |
+| :--- | :--- |
 | Linux | `$XDG_CONFIG_HOME/cubic/config.json` (usually `~/.config/cubic/config.json`) |
 | macOS | `~/Library/Application Support/cubic/config.json` |
 | Windows | `%APPDATA%\cubic\config.json` |
@@ -77,10 +99,24 @@ Settings live in one JSON file, written when they change:
 It holds the theme, the chosen language, the window size and the last Compose / build inputs.
 The language is written on first launch from the system preference; later updates only read it.
 
-## Project layout
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["UI thread<br/>CPUI · src/ui.rs"] -- "EngineCommand" --> Worker["Engine worker<br/>current-thread tokio · src/engine.rs"]
+  Worker -- "EngineEvent" --> UI
+  Worker -- "bollard" --> Engine["Docker Engine API"]
+  Worker -- "subprocess" --> CLI["docker CLI<br/>Compose"]
+```
+
+The UI thread never blocks: it sends `EngineCommand` down a channel and drains `EngineEvent` from
+another, waking the window through CPUI's waker.
+
+<details>
+<summary><strong>Source map</strong></summary>
 
 | Path | What is in it |
-| --- | --- |
+| :--- | :--- |
 | `src/main.rs` | window options and the entry point |
 | `src/lib.rs` | module list |
 | `src/config.rs` | the settings file, theme mode and window size helpers |
@@ -90,8 +126,7 @@ The language is written on first launch from the system preference; later update
 | `src/ui.rs` | the whole CPUI interface |
 | `examples/render.rs` | draws a page to a PNG offscreen, for checking layout without a window |
 
-The UI thread never blocks: it sends `EngineCommand` down a channel and drains `EngineEvent` from
-another, waking the window through CPUI's waker.
+</details>
 
 ## Development
 
@@ -105,11 +140,16 @@ cargo run --release --example render -- containers /tmp/page.png 960 600 1.5
 `compose`, `build`, `events`, `settings`), an output path, an optional size and scale, and an
 optional pointer position; `CUBIC_DARK=1` draws the dark theme, and `CUBIC_DIALOG=<key>` opens a
 dialog over the page. `CUBIC_SAMPLE=1` fills the pages with sample resources instead of asking a
-daemon, which is how the screenshots above are made and how a page can be checked on a machine
-without Docker:
+daemon, which is how the screenshots in both READMEs are made and how a page can be checked on a
+machine without Docker:
 
 ```bash
+# Chinese screenshots (used by README.zh.md)
 CUBIC_SAMPLE=1 cargo run --release --example render -- containers docs/containers.png 1280 800 1.5
+
+# English screenshots (used by README.md)
+XDG_CONFIG_HOME=/tmp/cubic-lang-en CUBIC_LANG=en CUBIC_SAMPLE=1 \
+  cargo run --release --example render -- containers docs/containers-en.png 1280 800 1.5
 ```
 
 Set `CUBIC_LANG=en` (or another language code) with a fresh `XDG_CONFIG_HOME` to render a page
