@@ -1,0 +1,87 @@
+name: Release packages
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Installer tooling is platform-native (hdiutil, WiX, dpkg), so each target
+# builds on its own runner. cargo-packager downloads WiX, NSIS and create-dmg
+# itself; no extra tool installation is needed on any runner.
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: windows
+            arch: x64
+            formats: wix,nsis
+          - runner: macos-15
+            target: macos
+            arch: arm64
+            formats: app,dmg
+          - runner: macos-15-intel
+            target: macos
+            arch: x64
+            formats: app,dmg
+          - runner: ubuntu-latest
+            target: linux
+            arch: x64
+            formats: deb,appimage
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      # Catch platform-only compile errors before spending time on packages.
+      - name: Verify the crate builds
+        run: cargo test --lib
+
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+
+      # Cargo.toml's before-packaging-command builds the release binary.
+      - name: Build packages (${{ matrix.target }} ${{ matrix.arch }})
+        run: cargo packager --release --formats ${{ matrix.formats }} --binaries-dir target/release --out-dir artifacts
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: cubic-${{ matrix.target }}-${{ matrix.arch }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  # One publisher only: concurrent writers to the same release can lose assets.
+  # action-gh-release uploads assets before publishing, which also works when
+  # the repository has immutable releases enabled.
+  publish:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cubic-*
+          merge-multiple: true
+          path: artifacts
+
+      - name: Attach packages to release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: artifacts/*
+          generate_release_notes: true

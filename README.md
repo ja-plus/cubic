@@ -72,20 +72,38 @@ cargo packager --release --formats deb
 sudo dpkg -i target/release/cubic_0.1.0_amd64.deb
 ```
 
+Pushing a `v*` tag triggers `.github/workflows/release.yml` to build all four targets: a `.deb`
+and an AppImage on Linux, an MSI and an NSIS `.exe` on Windows, and unsigned `.app` + `.dmg`
+bundles on both Apple Silicon and Intel. After every build succeeds, one publish job collects the
+packages and attaches them to the GitHub release for that tag, with generated release notes. A
+manual run builds the packages as workflow artifacts but skips publishing. Each target builds on
+its own runner because the installer tools are platform-native; cargo-packager downloads WiX, NSIS
+and create-dmg itself.
+
 The same metadata in `Cargo.toml` drives the other formats (`cargo packager --formats app,dmg`
 on macOS, `--formats nsis` on Windows). The installed app is named **Cubic**; the binary and the
 package stay lowercase `cubic`.
 
 ### Windows installers
 
-Pushing a `v*` tag (or running the workflow manually) builds both an MSI and an NSIS `.exe`
-installer on `windows-latest` via `.github/workflows/windows.yml` and attaches them to the GitHub
-release. cargo-packager downloads the WiX and NSIS toolchains itself, so the runner needs no extra
-setup. To build them locally on Windows:
+The release workflow builds both an MSI and an NSIS `.exe` installer on `windows-latest` and
+attaches them to the GitHub release. cargo-packager downloads the WiX and NSIS toolchains itself,
+so the runner needs no extra setup. To build them locally on Windows:
 
 ```powershell
 cargo install cargo-packager --locked
 cargo packager --release --formats wix,nsis
+```
+
+### macOS bundles
+
+The release workflow builds an `.app` and a `.dmg` on both Apple Silicon (`macos-15`) and Intel
+(`macos-15-intel`) and attaches them to the GitHub release. The bundles are unsigned: on first
+launch, right-click the app and choose **Open**. To build them locally on a Mac:
+
+```bash
+cargo install cargo-packager --locked
+cargo packager --release --formats app,dmg
 ```
 
 ## Configuration

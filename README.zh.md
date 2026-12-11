@@ -71,18 +71,35 @@ cargo packager --release --formats deb
 sudo dpkg -i target/release/cubic_0.1.0_amd64.deb
 ```
 
+推送 `v*` 标签会触发 `.github/workflows/release.yml` 构建全部四个目标：Linux 出 `.deb` 和
+AppImage，Windows 出 MSI 和 NSIS `.exe`，Apple Silicon 与 Intel 各出一份未签名的 `.app` +
+`.dmg`。全部构建成功后，由单一的发布 job 汇总产物、附加到该标签对应的 GitHub Release，并
+自动生成 release notes。手动触发只把产物作为 workflow artifact 保留，不发布 Release。每种
+目标都在各自的 runner 上构建，因为安装包工具是平台原生的；WiX、NSIS 和 create-dmg 由
+cargo-packager 自行下载。
+
 `Cargo.toml` 中的同一份元数据也用于其他格式（macOS 用 `cargo packager --formats app,dmg`，
 Windows 用 `--formats nsis`）。安装后的应用名为 **Cubic**；二进制文件和包名仍为小写 `cubic`。
 
 ### Windows 安装包
 
-推送 `v*` 标签（或手动触发工作流）会通过 `.github/workflows/windows.yml` 在 `windows-latest`
-上同时构建 MSI 和 NSIS `.exe` 安装包，并附加到 GitHub Release。cargo-packager 会自行下载 WiX
-与 NSIS 工具链，runner 无需额外安装。在 Windows 本地构建：
+发布工作流会在 `windows-latest` 上同时构建 MSI 和 NSIS `.exe` 安装包，并附加到 GitHub
+Release。cargo-packager 会自行下载 WiX 与 NSIS 工具链，runner 无需额外安装。在 Windows 本地构建：
 
 ```powershell
 cargo install cargo-packager --locked
 cargo packager --release --formats wix,nsis
+```
+
+### macOS 应用包
+
+发布工作流会在 Apple Silicon（`macos-15`）和 Intel（`macos-15-intel`）两种 runner 上各构建一份
+`.app` 与 `.dmg`，并附加到 GitHub Release。应用包未签名：首次打开需右键点击应用并选择「打开」。
+在 Mac 本地构建：
+
+```bash
+cargo install cargo-packager --locked
+cargo packager --release --formats app,dmg
 ```
 
 ## 配置
