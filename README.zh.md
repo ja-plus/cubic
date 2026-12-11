@@ -9,13 +9,14 @@
     <a href="https://cpui.io"><img src="https://img.shields.io/badge/UI-CPUI%200.2-5B8FF9" alt="CPUI 0.2" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="Apache-2.0 许可证" /></a>
   </p>
-  <p><strong>中文</strong> · <a href="README.md">English</a> · <a href="CHANGELOG.md">更新日志</a></p>
+  <p><a href="https://ja-plus.github.io/cubic/">项目网站</a> · <strong>中文</strong> · <a href="README.md">English</a> · <a href="CHANGELOG.md">更新日志</a></p>
 </div>
 
 Cubic 是一个用 Rust 编写的 Docker 桌面管理器，支持 Linux、macOS 和 Windows，界面由
 [CPUI](https://cpui.io) 在 CPU 上绘制 —— 不依赖 WebView、GPU 或 Node 运行时。它通过
 [bollard](https://crates.io/crates/bollard) 与 Docker Engine API 通信；Compose 命令则调用
-`docker` 命令行。
+`docker` 命令行。[项目网站](https://ja-plus.github.io/cubic/)用相同的八种语言介绍应用，源码在
+`website/` 目录，见下方[项目网站](#项目网站)一节。
 
 <p align="center"><code>概览 · 容器 · 镜像 · 网络 · 数据卷 · Compose · 构建镜像 · 事件 · 设置</code></p>
 
@@ -123,6 +124,8 @@ CPUI 的 waker 唤醒窗口。
 | `src/models.rs` | 数据类型，以及两端交换的 `EngineCommand` / `EngineEvent` |
 | `src/ui.rs` | 整个 CPUI 界面 |
 | `examples/render.rs` | 将页面离屏绘制成 PNG，用于无窗口检查布局 |
+| `website/` | Vite + Vue 项目网站，包含八种语言文案与截图展示 |
+| `.github/workflows/pages.yml` | 构建网站并将 `website/dist` 发布到 GitHub Pages |
 
 </details>
 
@@ -153,6 +156,24 @@ XDG_CONFIG_HOME=/tmp/cubic-lang-en CUBIC_LANG=en CUBIC_SAMPLE=1 \
 已保存的语言始终优先于环境变量。
 
 代码遵循的约定见 [AGENTS.md](AGENTS.md)，其中包括修改表格或侧栏前值得了解的 CPUI 特性。
+
+## 项目网站
+
+项目网站是由 `website/` 目录构建的 Vite 8 + Vue 3 应用，使用 vue-i18n 提供与桌面端相同的八种语言。
+`.github/workflows/pages.yml` 会在 `main` 分支的 `website/**` 发生变化（或手动触发）时构建网站，
+并将 `website/dist` 发布到 https://ja-plus.github.io/cubic/。
+
+需要 Node.js 20.19+ 或 22.12+：
+
+```bash
+cd website
+npm ci
+npm run dev
+npm run build   # vue-tsc + tsc，再由 vite 构建到 dist/
+```
+
+构建产物中的资源 URL 以 `/cubic/` 为前缀，适配 GitHub Pages。若要从其他路径提供服务，在运行
+`npm run dev` / `npm run build` 前设置 `SITE_BASE=/`（或其他前缀）。
 
 ## 限制
 

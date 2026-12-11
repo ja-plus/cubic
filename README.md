@@ -9,12 +9,14 @@
     <a href="https://cpui.io"><img src="https://img.shields.io/badge/UI-CPUI%200.2-5B8FF9" alt="CPUI 0.2" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="Apache-2.0 license" /></a>
   </p>
-  <p><a href="README.zh.md">中文</a> · <strong>English</strong> · <a href="CHANGELOG.md">Changelog</a></p>
+  <p><a href="https://ja-plus.github.io/cubic/">Website</a> · <a href="README.zh.md">中文</a> · <strong>English</strong> · <a href="CHANGELOG.md">Changelog</a></p>
 </div>
 
 Cubic is a Docker desktop manager for Linux, macOS and Windows. Its interface is drawn on the CPU
 with [CPUI](https://cpui.io) — no WebView, no GPU and no Node runtime — and it talks to Docker
 through [bollard](https://crates.io/crates/bollard). Compose commands use the `docker` CLI.
+The [project website](https://ja-plus.github.io/cubic/) presents the app in the same eight languages;
+its source lives in `website/` — see [Website](#website) below.
 
 <p align="center"><code>Overview · Containers · Images · Networks · Volumes · Compose · Build image · Events · Settings</code></p>
 
@@ -125,6 +127,8 @@ another, waking the window through CPUI's waker.
 | `src/models.rs` | the data types, plus the `EngineCommand` / `EngineEvent` the halves exchange |
 | `src/ui.rs` | the whole CPUI interface |
 | `examples/render.rs` | draws a page to a PNG offscreen, for checking layout without a window |
+| `website/` | the Vite + Vue project website, its eight locales and screenshot gallery |
+| `.github/workflows/pages.yml` | builds the website and publishes `website/dist` to GitHub Pages |
 
 </details>
 
@@ -157,6 +161,25 @@ in that language; a saved language always wins over the environment.
 
 See [AGENTS.md](AGENTS.md) for the conventions this codebase follows, including the CPUI quirks
 worth knowing before touching the tables or the sidebar.
+
+## Website
+
+The project website is a Vite 8 + Vue 3 app with vue-i18n, built from the `website/` directory.
+It uses the same eight languages as the desktop app. `.github/workflows/pages.yml` builds it and
+publishes `website/dist` to https://ja-plus.github.io/cubic/ when `website/**` changes on `main`,
+or when the workflow is dispatched manually.
+
+Node.js 20.19+ or 22.12+ is needed:
+
+```bash
+cd website
+npm ci
+npm run dev
+npm run build   # vue-tsc + tsc, then vite build into dist/
+```
+
+Built asset URLs start with `/cubic/` for GitHub Pages. To serve from another path, set
+`SITE_BASE=/` (or another prefix) before `npm run dev` / `npm run build`.
 
 ## Limitations
 
