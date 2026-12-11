@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cubic — 原生 Docker 桌面管理器</title>
+    <meta
+      name="description"
+      content="用 Rust 编写、界面由 CPUI 在 CPU 上绘制的 Docker 桌面管理器，支持 Linux、macOS 和 Windows。没有 WebView、GPU 或 Node 运行时。"
+    />
+    <meta name="theme-color" content="#1a6fe0" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon-128.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Cubic — 原生 Docker 桌面管理器" />
+    <meta
+      property="og:description"
+      content="用 Rust 编写、界面由 CPUI 在 CPU 上绘制的 Docker 桌面管理器。没有 WebView、GPU 或 Node 运行时。"
+    />
+    <meta property="og:image" content="./icon-512.webp" />
+
+    <!-- Runs before the first paint so a dark visitor never sees a light flash. -->
+    <script>
+      ;(function () {
+        try {
+          var saved = localStorage.getItem('cubic-site-theme')
+          var dark = saved
+            ? saved === 'dark'
+            : window.matchMedia('(prefers-color-scheme: dark)').matches
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        } catch (error) {
+          document.documentElement.dataset.theme = 'light'
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

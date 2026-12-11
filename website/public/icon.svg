@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="plate" x1="0.12" y1="0" x2="0.88" y2="1">
+      <stop offset="0" stop-color="#4db2fb"/>
+      <stop offset="0.55" stop-color="#1a6fe0"/>
+      <stop offset="1" stop-color="#0b46ad"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.20"/>
+      <stop offset="0.42" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.56" cy="0.46" r="0.52">
+      <stop offset="0" stop-color="#bfe4ff" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#bfe4ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="box" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dcebfd"/>
+    </linearGradient>
+    <linearGradient id="fin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe5ff"/>
+      <stop offset="1" stop-color="#9cc4f8"/>
+    </linearGradient>
+    <clipPath id="plateClip">
+      <rect x="0" y="0" width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#plateClip)">
+    <!-- plate -->
+    <rect width="512" height="512" fill="url(#plate)"/>
+    <rect width="512" height="512" fill="url(#glow)"/>
+    <rect width="512" height="512" fill="url(#sheen)"/>
+
+    <!-- swell -->
+    <path d="M 0 432 Q 64 410 128 432 T 256 432 T 384 432 T 512 432 V 512 H 0 Z"
+          fill="#ffffff" opacity="0.16"/>
+    <path d="M 0 470 Q 64 450 128 470 T 256 470 T 384 470 T 512 470 V 512 H 0 Z"
+          fill="#ffffff" opacity="0.14"/>
+
+    <!-- pectoral fin, behind the body -->
+    <path d="M 306 388 C 306 420 280 444 244 448 C 246 414 270 390 306 388 Z"
+          fill="url(#fin)"/>
+
+    <!-- whale: tail stock and body in one outline -->
+    <path d="M 112 196 C 136 240 170 264 206 264 C 222 264 230 250 252 250 H 384
+             C 432 250 462 284 462 324 C 462 366 430 398 380 398 H 292
+             C 226 398 180 366 154 322 C 134 288 104 248 88 204 Z"
+          fill="#ffffff"/>
+
+    <!-- flukes -->
+    <path d="M 110 236 C 66 228 38 192 34 132 C 78 136 104 164 110 196
+             C 116 164 142 136 186 132 C 182 192 154 228 110 236 Z"
+          fill="#ffffff"/>
+
+    <!-- face -->
+    <path d="M 396 350 Q 420 364 442 348" fill="none" stroke="#1a6fe0"
+          stroke-width="7" stroke-linecap="round" opacity="0.38"/>
+    <circle cx="412" cy="314" r="10" fill="#145fd0"/>
+
+    <!-- containers -->
+    <g fill="url(#box)">
+      <rect x="244" y="204" width="46" height="44" rx="8"/>
+      <rect x="298" y="204" width="46" height="44" rx="8"/>
+      <rect x="352" y="204" width="46" height="44" rx="8"/>
+      <rect x="271" y="152" width="46" height="44" rx="8"/>
+      <rect x="325" y="152" width="46" height="44" rx="8"/>
+    </g>
+    <!-- container doors: one seam each, kept faint so it disappears when small -->
+    <g fill="none" stroke="#9cc6f7" stroke-width="4" stroke-linecap="round" opacity="0.55">
+      <path d="M 267 216 V 236"/>
+      <path d="M 321 216 V 236"/>
+      <path d="M 375 216 V 236"/>
+      <path d="M 294 164 V 184"/>
+      <path d="M 348 164 V 184"/>
+    </g>
+  </g>
+</svg>
