@@ -24,12 +24,12 @@ export default {
     label: '界面语言',
   },
   hero: {
-    badge: 'v0.1.0 已发布',
+    badge: 'v0.1.1 已发布',
     tagline: '一个二进制文件里的原生 Docker 桌面',
     description:
       'Cubic 用 Rust 编写，界面由 CPUI 在 CPU 上逐像素绘制 —— 没有 WebView，没有 GPU，也没有 Node 运行时。它通过 bollard 直连 Docker Engine API，Compose 项目则调用 docker 命令行。',
-    download: '下载 .deb',
-    downloadMeta: 'v0.1.0 · Linux x86_64 · 6.9 MB',
+    download: '下载全平台安装包',
+    downloadMeta: 'v0.1.1 · Linux · macOS · Windows',
     github: '在 GitHub 上查看',
     release: '发布说明',
     pages: '概览 · 容器 · 镜像 · 网络 · 数据卷 · Compose · 构建镜像 · 事件 · 设置',
@@ -95,7 +95,7 @@ export default {
   },
   install: {
     title: '安装',
-    subtitle: 'v0.1.0 只发布了 Linux x86_64 的 deb 包；其他平台可以从源码打包。',
+    subtitle: 'v0.1.1 已在 GitHub Release 提供 Linux、macOS 和 Windows 的安装包。',
     deb: {
       title: 'Debian / Ubuntu',
       body: '下载 deb 包后用 dpkg 安装。包名是小写的 cubic，安装后的应用名是 Cubic。',
@@ -106,7 +106,7 @@ export default {
     },
     other: {
       title: 'macOS 与 Windows',
-      body: 'Cargo.toml 里的同一份元数据也用于其他格式：macOS 用 cargo packager --formats app,dmg，Windows 用 --formats nsis。v0.1.0 还没有发布这两种安装包。',
+      body: 'Cargo.toml 里的同一份元数据用于所有格式：Linux 出 deb 和 AppImage，Windows 出 MSI 和 NSIS .exe，Apple Silicon 与 Intel macOS 各出 .app + .dmg。到 GitHub Release 选择对应平台的安装包。',
     },
     config: {
       title: '配置文件',

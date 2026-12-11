@@ -32,7 +32,7 @@ const heroShot = computed(() =>
         <p class="hero__description">{{ t('hero.description') }}</p>
 
         <div class="hero__actions">
-          <a class="button button--primary" :href="links.download">
+          <a class="button button--primary" :href="links.release" target="_blank" rel="noreferrer">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path
                 d="M12 3.5v11m0 0 4.2-4.2M12 14.5 7.8 10.3M4.5 19.5h15"

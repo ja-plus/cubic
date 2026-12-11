@@ -21,12 +21,12 @@ const en: MessageSchema = {
     label: 'Interface language',
   },
   hero: {
-    badge: 'v0.1.0 is out',
+    badge: 'v0.1.1 is out',
     tagline: 'A native Docker desktop in one binary',
     description:
       'Cubic is written in Rust and its interface is drawn pixel by pixel on the CPU with CPUI — no WebView, no GPU and no Node runtime. It talks to the Docker Engine API through bollard; Compose projects shell out to the docker CLI.',
-    download: 'Download .deb',
-    downloadMeta: 'v0.1.0 · Linux x86_64 · 6.9 MB',
+    download: 'Download for all platforms',
+    downloadMeta: 'v0.1.1 · Linux · macOS · Windows',
     github: 'View on GitHub',
     release: 'Release notes',
     pages:
@@ -94,7 +94,7 @@ const en: MessageSchema = {
   install: {
     title: 'Install',
     subtitle:
-      'v0.1.0 ships a Linux x86_64 deb only; the other platforms can be packaged from source.',
+      'v0.1.1 ships packages for Linux, macOS and Windows on the GitHub release page.',
     deb: {
       title: 'Debian / Ubuntu',
       body: 'Download the deb and install it with dpkg. The package is lowercase cubic; the installed app is named Cubic.',
@@ -105,7 +105,7 @@ const en: MessageSchema = {
     },
     other: {
       title: 'macOS and Windows',
-      body: 'The same metadata in Cargo.toml drives the other formats: cargo packager --formats app,dmg on macOS and --formats nsis on Windows. v0.1.0 has no installer for either yet.',
+      body: 'The same metadata in Cargo.toml drives every format: a deb and an AppImage on Linux, an MSI and an NSIS .exe on Windows, and .app + .dmg bundles on both Apple Silicon and Intel macOS. Pick the one for your platform on the GitHub release page.',
     },
     config: {
       title: 'Configuration',

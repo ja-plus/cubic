@@ -13,8 +13,8 @@ const REPO = 'https://github.com/ja-plus/cubic'
 /** One place for every outbound URL, so the page components never hard-code a host. */
 export const links: SiteLink = {
   repo: REPO,
-  release: `${REPO}/releases/tag/v0.1.0`,
-  download: `${REPO}/releases/download/v0.1.0/cubic_0.1.0_amd64.deb`,
+  release: `${REPO}/releases/tag/v0.1.1`,
+  download: `${REPO}/releases/download/v0.1.1/cubic_0.1.1_amd64.deb`,
   changelog: `${REPO}/blob/main/CHANGELOG.md`,
   readme: `${REPO}#readme`,
   issues: `${REPO}/issues`,

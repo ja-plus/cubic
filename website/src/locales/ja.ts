@@ -21,12 +21,12 @@ const ja: MessageSchema = {
     label: '表示言語',
   },
   hero: {
-    badge: 'v0.1.0 をリリース',
+    badge: 'v0.1.1 をリリース',
     tagline: '1 つのバイナリに収まったネイティブ Docker デスクトップ',
     description:
       'Cubic は Rust で書かれ、UI は CPUI が CPU 上で 1 ピクセルずつ描画します。WebView も GPU も Node ランタイムもありません。Docker Engine API とは bollard 経由で通信し、Compose プロジェクトは docker コマンドを呼び出します。',
-    download: '.deb をダウンロード',
-    downloadMeta: 'v0.1.0 · Linux x86_64 · 6.9 MB',
+    download: '全プラットフォーム版をダウンロード',
+    downloadMeta: 'v0.1.1 · Linux · macOS · Windows',
     github: 'GitHub で見る',
     release: 'リリースノート',
     pages:
@@ -94,7 +94,7 @@ const ja: MessageSchema = {
   install: {
     title: 'インストール',
     subtitle:
-      'v0.1.0 は Linux x86_64 の deb のみです。その他のプラットフォームはソースからパッケージングできます。',
+      'v0.1.1 は GitHub Release で Linux、macOS、Windows のパッケージを提供しています。',
     deb: {
       title: 'Debian / Ubuntu',
       body: 'deb をダウンロードして dpkg でインストールします。パッケージ名は小文字の cubic、インストール後のアプリ名は Cubic です。',
@@ -105,7 +105,7 @@ const ja: MessageSchema = {
     },
     other: {
       title: 'macOS と Windows',
-      body: 'Cargo.toml の同じメタデータが他の形式にも使われます。macOS は cargo packager --formats app,dmg、Windows は --formats nsis です。v0.1.0 ではどちらのインストーラーもまだ公開していません。',
+      body: 'Cargo.toml の同じメタデータですべての形式を生成します。Linux は deb と AppImage、Windows は MSI と NSIS .exe、Apple Silicon と Intel の macOS はそれぞれ .app と .dmg です。GitHub Release から platform に合うものを選んでください。',
     },
     config: {
       title: '設定ファイル',

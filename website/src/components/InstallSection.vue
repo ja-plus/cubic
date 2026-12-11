@@ -19,7 +19,7 @@ const { t } = useI18n()
           <h3 class="block__title">{{ t('install.deb.title') }}</h3>
           <p class="block__body">{{ t('install.deb.body') }}</p>
           <pre class="code"><code>curl -LO {{ links.download }}
-sudo dpkg -i cubic_0.1.0_amd64.deb</code></pre>
+sudo dpkg -i cubic_0.1.1_amd64.deb</code></pre>
         </article>
 
         <article class="card block">

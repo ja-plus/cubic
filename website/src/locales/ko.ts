@@ -21,12 +21,12 @@ const ko: MessageSchema = {
     label: '인터페이스 언어',
   },
   hero: {
-    badge: 'v0.1.0 출시',
+    badge: 'v0.1.1 출시',
     tagline: '하나의 바이너리에 담긴 네이티브 Docker 데스크톱',
     description:
       'Cubic은 Rust로 작성되었으며 UI는 CPUI가 CPU에서 픽셀 단위로 그립니다. WebView도, GPU도, Node 런타임도 없습니다. Docker Engine API는 bollard로 통신하고, Compose 프로젝트는 docker CLI를 호출합니다.',
-    download: '.deb 다운로드',
-    downloadMeta: 'v0.1.0 · Linux x86_64 · 6.9 MB',
+    download: '모든 플랫폼용 다운로드',
+    downloadMeta: 'v0.1.1 · Linux · macOS · Windows',
     github: 'GitHub에서 보기',
     release: '릴리스 노트',
     pages:
@@ -94,7 +94,7 @@ const ko: MessageSchema = {
   install: {
     title: '설치',
     subtitle:
-      'v0.1.0은 Linux x86_64 deb만 제공합니다. 다른 플랫폼은 소스에서 패키징할 수 있습니다.',
+      'v0.1.1은 GitHub Release에서 Linux, macOS, Windows용 패키지를 제공합니다.',
     deb: {
       title: 'Debian / Ubuntu',
       body: 'deb를 내려받아 dpkg로 설치합니다. 패키지 이름은 소문자 cubic이고, 설치된 앱 이름은 Cubic입니다.',
@@ -105,7 +105,7 @@ const ko: MessageSchema = {
     },
     other: {
       title: 'macOS와 Windows',
-      body: 'Cargo.toml의 같은 메타데이터가 다른 형식에도 쓰입니다. macOS는 cargo packager --formats app,dmg, Windows는 --formats nsis입니다. v0.1.0에는 두 설치 파일이 아직 없습니다.',
+      body: 'Cargo.toml의 같은 메타데이터로 모든 형식을 만듭니다. Linux는 deb와 AppImage, Windows는 MSI와 NSIS .exe, Apple Silicon과 Intel macOS는 각각 .app와 .dmg입니다. GitHub Release에서 플랫폼에 맞는 것을 선택하세요.',
     },
     config: {
       title: '설정 파일',
