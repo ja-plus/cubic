@@ -7,4 +7,5 @@ pub mod config;
 pub mod engine;
 pub mod i18n;
 pub mod models;
+pub mod system_theme;
 pub mod ui;

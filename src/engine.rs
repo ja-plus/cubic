@@ -6,7 +6,6 @@ use crate::tf;
 use bollard::Docker;
 use bollard::body_full;
 use bollard::container::LogOutput;
-use bollard::exec::{CreateExecOptions, StartExecOptions, StartExecResults};
 use bollard::models::{
     ContainerCreateBody, ContainerSummary, HostConfig, Network as DockerNetwork,
     NetworkConnectRequest, NetworkCreateRequest, NetworkDisconnectRequest, RestartPolicy,
@@ -24,10 +23,8 @@ use futures_util::StreamExt;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
 use std::process::Command as ProcessCommand;
 use std::sync::{Arc, Mutex, mpsc};
-use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::runtime::Builder;
 use tokio::sync::mpsc as tokio_mpsc;
 use tokio::task::JoinHandle;
@@ -102,7 +99,6 @@ async fn run(
     );
 
     let mut streams: HashMap<String, JoinHandle<()>> = HashMap::new();
-    let mut executors: HashMap<String, Pin<Box<dyn AsyncWrite + Send>>> = HashMap::new();
     let shared_streams = Arc::new(Mutex::new(HashMap::<String, ()>::new()));
 
     // Daemon event stream drives background refreshes.
@@ -803,140 +799,6 @@ async fn run(
                     handle.abort();
                 }
             }
-            EngineCommand::StartExec { container, command } => {
-                let key = format!("exec:{container}");
-                // A shell that exited leaves its entry behind until the page asks again; the
-                // handle says so, and the entry is replaced rather than written to.
-                if streams
-                    .get(&key)
-                    .is_some_and(|handle| !handle.is_finished())
-                {
-                    if let Some(input) = executors.get_mut(&container) {
-                        let _ = input.write_all(&[3u8]).await;
-                    }
-                    continue;
-                }
-                streams.remove(&key);
-                executors.remove(&container);
-                let config = CreateExecOptions {
-                    attach_stdin: Some(true),
-                    attach_stdout: Some(true),
-                    attach_stderr: Some(true),
-                    // A shell without a terminal prints no prompt and no line editing, which
-                    // reads as a terminal that never opened.
-                    tty: Some(true),
-                    env: Some(vec!["TERM=xterm-256color".to_owned()]),
-                    cmd: Some(split_args(&command)),
-                    ..Default::default()
-                };
-                match docker.create_exec(&container, config).await {
-                    Ok(result) => {
-                        emit(
-                            &events,
-                            &waker,
-                            EngineEvent::ExecReady {
-                                container: container.clone(),
-                                exec_id: result.id.clone(),
-                            },
-                        );
-                        let start = StartExecOptions {
-                            tty: true,
-                            ..Default::default()
-                        };
-                        match docker.start_exec(&result.id, Some(start)).await {
-                            Ok(StartExecResults::Attached { mut output, input }) => {
-                                executors.insert(container.clone(), input);
-                                let events = events.clone();
-                                let waker = waker.clone();
-                                let exec_container = container.clone();
-                                let handle = tokio::spawn(async move {
-                                    while let Some(item) = output.next().await {
-                                        let text = match item {
-                                            Ok(log) => match log {
-                                                LogOutput::StdErr { message }
-                                                | LogOutput::StdOut { message }
-                                                | LogOutput::Console { message }
-                                                | LogOutput::StdIn { message } => {
-                                                    String::from_utf8_lossy(&message).into_owned()
-                                                }
-                                            },
-                                            Err(error) => {
-                                                error_event(
-                                                    &events,
-                                                    &waker,
-                                                    tr("exec 输出"),
-                                                    error,
-                                                );
-                                                break;
-                                            }
-                                        };
-                                        emit(
-                                            &events,
-                                            &waker,
-                                            EngineEvent::ExecOutput {
-                                                container: exec_container.clone(),
-                                                text,
-                                            },
-                                        );
-                                    }
-                                    emit(
-                                        &events,
-                                        &waker,
-                                        EngineEvent::StreamClosed(format!("exec:{exec_container}")),
-                                    );
-                                });
-                                streams.insert(key, handle);
-                            }
-                            Ok(StartExecResults::Detached) => {
-                                emit(
-                                    &events,
-                                    &waker,
-                                    EngineEvent::Status(tr("exec 已分离运行").to_owned()),
-                                );
-                            }
-                            Err(error) => {
-                                let message = error.to_string();
-                                error_event(&events, &waker, tr("启动 exec 失败"), &message);
-                                emit(
-                                    &events,
-                                    &waker,
-                                    EngineEvent::ExecFailed {
-                                        container: container.clone(),
-                                        message,
-                                    },
-                                );
-                            }
-                        }
-                    }
-                    Err(error) => {
-                        let message = error.to_string();
-                        error_event(&events, &waker, tr("创建 exec 失败"), &message);
-                        emit(
-                            &events,
-                            &waker,
-                            EngineEvent::ExecFailed {
-                                container: container.clone(),
-                                message,
-                            },
-                        );
-                    }
-                }
-            }
-            EngineCommand::SendExec { container, line } => {
-                if let Some(input) = executors.get_mut(&container) {
-                    let mut payload = line.into_bytes();
-                    payload.push(b'\n');
-                    if let Err(error) = input.write_all(&payload).await {
-                        error_event(&events, &waker, tr("写入终端"), error);
-                    }
-                }
-            }
-            EngineCommand::StopExec(container) => {
-                if let Some(handle) = streams.remove(&format!("exec:{container}")) {
-                    handle.abort();
-                }
-                executors.remove(&container);
-            }
             EngineCommand::OpenExternalTerminal { container, shell } => {
                 match open_external_terminal(&container, &shell) {
                     Ok(terminal) => emit(
@@ -951,7 +813,7 @@ async fn run(
                         emit(
                             &events,
                             &waker,
-                            EngineEvent::ExecFailed {
+                            EngineEvent::OpenTerminalFailed {
                                 container: container.clone(),
                                 message,
                             },

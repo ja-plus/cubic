@@ -47,6 +47,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "macros", "sync", "time", "io-util", "net"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# DDE does not implement the freedesktop appearance portal CPUI reads on Linux.
+zbus = "5"
+
 [dev-dependencies]
 # For the PNG the offscreen example writes; the app itself draws through cpui.
 cpui-render = "0.2.0"

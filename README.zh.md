@@ -38,7 +38,7 @@ Cubic 是一个用 Rust 编写的 Docker 桌面管理器，支持 Linux、macOS 
 
 | **原生又轻量** | **完整的容器操作** | **镜像与存储** |
 | :--- | :--- | :--- |
-| 一个很小的二进制文件，CPU 绘制界面。没有 WebView、GPU 或 Node 运行时。 | 列表与筛选，启动 / 停止 / 重启 / 暂停，日志、实时统计、exec 终端与 inspect。 | 拉取、打标签、删除、清理和查看详情。新建和删除网络与数据卷，并让容器接入网络。 |
+| 一个很小的二进制文件，CPU 绘制界面。没有 WebView、GPU 或 Node 运行时。 | 列表与筛选，启动 / 停止 / 重启 / 暂停，日志、实时统计、在系统终端打开 shell 与 inspect。 | 拉取、打标签、删除、清理和查看详情。新建和删除网络与数据卷，并让容器接入网络。 |
 
 | **Compose 与构建** | **事件与诊断** | **用着顺手** |
 | :--- | :--- | :--- |
@@ -113,7 +113,8 @@ cargo packager --release --formats app,dmg
 | Windows | `%APPDATA%\cubic\config.json` |
 
 文件里保存主题、所选语言、窗口大小，以及上次使用的 Compose / 构建输入。语言在首次启动时
-根据系统偏好写入；之后的更新只读取它。
+根据系统偏好写入；之后的更新只读取它。主题选「自动」时，界面跟随系统深浅色；Linux 上如果
+桌面没有提供 freedesktop 设置门户（例如 DDE），应用会改读桌面自身的主题设置。
 
 ## 架构
 
@@ -136,6 +137,7 @@ CPUI 的 waker 唤醒窗口。
 | `src/main.rs` | 窗口选项与入口点 |
 | `src/lib.rs` | 模块列表 |
 | `src/config.rs` | 设置文件、主题模式和窗口大小辅助函数 |
+| `src/system_theme.rs` | 主题为「自动」时读取系统的深浅色 |
 | `src/i18n.rs` | 八种界面语言、系统语言检测与 `tr` / `tf!` |
 | `src/engine.rs` | 工作线程：current-thread tokio runtime 与 bollard 调用 |
 | `src/models.rs` | 数据类型，以及两端交换的 `EngineCommand` / `EngineEvent` |

@@ -268,18 +268,6 @@ static PHRASES: &[Phrase] = &[
         ],
     ),
     (
-        "终端已就绪：{}",
-        [
-            "Terminal ready: {}",
-            "ターミナルの準備ができました: {}",
-            "터미널 준비 완료: {}",
-            "Terminal bereit: {}",
-            "Terminal prêt : {}",
-            "Terminal pronto: {}",
-            "Терминал готов: {}",
-        ],
-    ),
-    (
         "{title} 完成",
         [
             "{title} completed",
@@ -1885,90 +1873,6 @@ static PHRASES: &[Phrase] = &[
         ],
     ),
     (
-        "断开",
-        [
-            "Disconnect",
-            "切断",
-            "연결 해제",
-            "Trennen",
-            "Déconnecter",
-            "Desconectar",
-            "Отключить",
-        ],
-    ),
-    (
-        "连接",
-        [
-            "Connect",
-            "接続",
-            "연결",
-            "Verbinden",
-            "Connecter",
-            "Conectar",
-            "Подключить",
-        ],
-    ),
-    (
-        "在容器内启动一个 shell",
-        [
-            "Start a shell inside the container",
-            "コンテナ内で shell を起動します",
-            "컨테이너 내부에서 shell을 시작합니다",
-            "Eine Shell im Container starten",
-            "Démarrer un shell dans le conteneur",
-            "Iniciar um shell dentro do contêiner",
-            "Запустить shell внутри контейнера",
-        ],
-    ),
-    (
-        "已连接。在下面的输入框里输入命令，回车发送。",
-        [
-            "Connected. Type a command below and press Enter to send it.",
-            "接続しました。下の入力欄にコマンドを入力し、Enter で送信してください。",
-            "연결되었습니다. 아래 입력란에 명령을 입력하고 Enter를 눌러 보내세요.",
-            "Verbunden. Geben Sie unten einen Befehl ein und drücken Sie Enter zum Senden.",
-            "Connecté. Saisissez une commande ci-dessous et appuyez sur Entrée pour l'envoyer.",
-            "Conectado. Digite um comando abaixo e pressione Enter para enviar.",
-            "Подключено. Введите команду ниже и нажмите Enter для отправки.",
-        ],
-    ),
-    (
-        "尚未连接。点「连接」在容器内打开一个 shell。",
-        [
-            "Not connected. Click Connect to open a shell in the container.",
-            "未接続です。「接続」を押してコンテナ内で shell を開いてください。",
-            "연결되지 않았습니다. '연결'을 눌러 컨테이너에서 shell을 여세요.",
-            "Nicht verbunden. Klicken Sie auf Verbinden, um eine Shell im Container zu öffnen.",
-            "Non connecté. Cliquez sur Connecter pour ouvrir un shell dans le conteneur.",
-            "Não conectado. Clique em Conectar para abrir um shell no contêiner.",
-            "Не подключено. Нажмите «Подключить», чтобы открыть shell в контейнере.",
-        ],
-    ),
-    (
-        "输入命令，回车发送",
-        [
-            "Type a command, press Enter to send",
-            "コマンドを入力し Enter で送信",
-            "명령을 입력하고 Enter로 전송",
-            "Befehl eingeben, mit Enter senden",
-            "Saisissez une commande, Entrée pour envoyer",
-            "Digite um comando, Enter para enviar",
-            "Введите команду, Enter для отправки",
-        ],
-    ),
-    (
-        "连接后才能发送命令",
-        [
-            "Connect first to send commands",
-            "接続してからコマンドを送信してください",
-            "명령을 보내려면 먼저 연결하세요",
-            "Zuerst verbinden, dann Befehle senden",
-            "Connectez-vous d'abord pour envoyer des commandes",
-            "Conecte-se primeiro para enviar comandos",
-            "Сначала подключитесь, затем отправляйте команды",
-        ],
-    ),
-    (
         "正在加载详情…",
         [
             "Loading details…",
@@ -2858,66 +2762,6 @@ static PHRASES: &[Phrase] = &[
         ],
     ),
     (
-        "exec 输出",
-        [
-            "exec output",
-            "exec 出力",
-            "exec 출력",
-            "exec-Ausgabe",
-            "Sortie d'exec",
-            "Saída do exec",
-            "Вывод exec",
-        ],
-    ),
-    (
-        "exec 已分离运行",
-        [
-            "exec detached",
-            "exec は分離して実行中",
-            "exec 분리 실행 중",
-            "exec läuft getrennt",
-            "exec exécuté en détaché",
-            "exec em modo destacado",
-            "exec отключён",
-        ],
-    ),
-    (
-        "启动 exec 失败",
-        [
-            "Failed to start exec",
-            "exec の起動に失敗しました",
-            "exec 시작 실패",
-            "exec konnte nicht gestartet werden",
-            "Échec du démarrage d'exec",
-            "Falha ao iniciar exec",
-            "Не удалось запустить exec",
-        ],
-    ),
-    (
-        "创建 exec 失败",
-        [
-            "Failed to create exec",
-            "exec の作成に失敗しました",
-            "exec 생성 실패",
-            "exec konnte nicht erstellt werden",
-            "Échec de la création d'exec",
-            "Falha ao criar exec",
-            "Не удалось создать exec",
-        ],
-    ),
-    (
-        "写入终端",
-        [
-            "Writing to terminal",
-            "ターミナルに書き込み中",
-            "터미널에 쓰는 중",
-            "In Terminal schreiben",
-            "Écriture dans le terminal",
-            "Escrevendo no terminal",
-            "Запись в терминал",
-        ],
-    ),
-    (
         "读取 Docker 信息",
         [
             "Reading Docker info",
@@ -3221,18 +3065,6 @@ static PHRASES: &[Phrase] = &[
             "Ouvrir dans le terminal local",
             "Abrir no terminal local",
             "Открыть в локальном терминале",
-        ],
-    ),
-    (
-        "本地终端",
-        [
-            "Local terminal",
-            "ローカル端末",
-            "로컬 터미널",
-            "Lokales Terminal",
-            "Terminal local",
-            "Terminal local",
-            "Локальный терминал",
         ],
     ),
     (

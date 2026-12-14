@@ -692,6 +692,7 @@ dependencies = [
  "tar",
  "tokio",
  "walkdir",
+ "zbus",
 ]
 
 [[package]]

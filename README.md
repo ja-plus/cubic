@@ -38,7 +38,7 @@ so they can be regenerated at any time with `CUBIC_SAMPLE=1` (see [Development](
 
 | **Native and light** | **Full container control** | **Images and storage** |
 | :--- | :--- | :--- |
-| One small binary with a CPU-rendered UI. No WebView, GPU or Node runtime. | List and filter; start, stop, restart and pause; logs, live stats, an exec terminal and inspect. | Pull, tag, remove, prune and inspect images. Create and remove networks and volumes, and attach a container to a network. |
+| One small binary with a CPU-rendered UI. No WebView, GPU or Node runtime. | List and filter; start, stop, restart and pause; logs, live stats, a shell in the system terminal and inspect. | Pull, tag, remove, prune and inspect images. Create and remove networks and volumes, and attach a container to a network. |
 
 | **Compose and builds** | **Events and diagnostics** | **Made to fit you** |
 | :--- | :--- | :--- |
@@ -118,6 +118,9 @@ Settings live in one JSON file, written when they change:
 
 It holds the theme, the chosen language, the window size and the last Compose / build inputs.
 The language is written on first launch from the system preference; later updates only read it.
+With the theme set to Auto, the app follows the desktop's light/dark appearance. On Linux
+desktops without the freedesktop settings portal (DDE, for example), it reads the desktop's own
+theme service instead.
 
 ## Architecture
 
@@ -140,6 +143,7 @@ another, waking the window through CPUI's waker.
 | `src/main.rs` | window options and the entry point |
 | `src/lib.rs` | module list |
 | `src/config.rs` | the settings file, theme mode and window size helpers |
+| `src/system_theme.rs` | the desktop's light/dark appearance when the theme is Auto |
 | `src/i18n.rs` | the eight interface languages, system-language detection and `tr` / `tf!` |
 | `src/engine.rs` | the worker thread: a current-thread tokio runtime and the bollard calls |
 | `src/models.rs` | the data types, plus the `EngineCommand` / `EngineEvent` the halves exchange |

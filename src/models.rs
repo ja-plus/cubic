@@ -243,15 +243,6 @@ pub enum EngineCommand {
     StopLogs(String),
     StartStats(String),
     StopStats(String),
-    StartExec {
-        container: String,
-        command: String,
-    },
-    SendExec {
-        container: String,
-        line: String,
-    },
-    StopExec(String),
     /// Open a shell in `container` with the platform's own terminal emulator, so line editing,
     /// completion and Ctrl+C are handled by a real terminal rather than this app's input row.
     OpenExternalTerminal {
@@ -281,17 +272,9 @@ pub enum EngineEvent {
         id: String,
         sample: StatsSample,
     },
-    ExecReady {
-        container: String,
-        exec_id: String,
-    },
-    ExecOutput {
-        container: String,
-        text: String,
-    },
-    /// A terminal could not be opened in `container` — it is not running, or has no such shell.
+    /// A terminal could not be opened in `container` — it is not running, or has no emulator.
     /// The page draws `message` in the terminal pane, where the user is looking.
-    ExecFailed {
+    OpenTerminalFailed {
         container: String,
         message: String,
     },

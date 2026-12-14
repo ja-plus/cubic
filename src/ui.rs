@@ -4,9 +4,11 @@ use crate::config::{AppConfig, ThemeMode, clamp_window_size};
 use crate::engine::EngineHandle;
 use crate::i18n::{self, Language, tr};
 use crate::models::*;
+use crate::system_theme::SystemTheme;
 use crate::tf;
 use cpui::{
-    App, Bitmap, Color, FileDialog, Font, FontWeight, IconName, Sizing, TableRow, Tone, Ui,
+    App, Appearance, Bitmap, Color, FileDialog, Font, FontWeight, IconName, Sizing, TableRow, Tone,
+    Ui,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -22,6 +24,8 @@ const COLUMN_GAP: f32 = 12.0;
 const ACTION_COLUMN_WIDTH: f32 = 48.0;
 /// The margin of a page around its content.
 const PAGE_PADDING: f32 = 20.0;
+/// The shell the system terminal runs in a container; the pane has no shell field any more.
+const TERMINAL_SHELL: &str = "/bin/sh";
 /// The logo of the sidebar, decoded once.
 static LOGO: OnceLock<Option<Bitmap>> = OnceLock::new();
 
@@ -167,6 +171,9 @@ enum ResourceRowAction {
 
 pub struct CubicApp {
     config: AppConfig,
+    /// The desktop's light/dark setting, used when the theme radio says 自动.
+    system_theme: SystemTheme,
+    applied_appearance: Option<Appearance>,
     engine: Option<EngineHandle>,
     events: Option<Receiver<EngineEvent>>,
 
@@ -210,14 +217,8 @@ pub struct CubicApp {
     details: HashMap<String, Value>,
     logs: HashMap<String, Vec<String>>,
     stats: HashMap<String, StatsSample>,
-    exec_output: HashMap<String, Vec<String>>,
-    exec_command: HashMap<String, String>,
-    exec_input: HashMap<String, String>,
-    /// Terminals asked for and not open yet, by container id: the button spins until the daemon
-    /// answers, with a stream or with a failure.
-    exec_connecting: HashSet<String>,
     /// Why a terminal could not be opened, by container id, drawn in the pane it belongs to.
-    exec_error: HashMap<String, String>,
+    terminal_error: HashMap<String, String>,
     active_streams: HashSet<String>,
     /// The commands in flight, by container id, with when they were sent. The row shows the step
     /// and the row menu disables conflicting actions; the timestamp bounds the wait.
@@ -255,6 +256,8 @@ impl Default for CubicApp {
         let config = AppConfig::load();
         Self {
             config,
+            system_theme: SystemTheme::default(),
+            applied_appearance: None,
             engine: None,
             events: None,
             page: Page::Overview,
@@ -286,11 +289,7 @@ impl Default for CubicApp {
             details: HashMap::new(),
             logs: HashMap::new(),
             stats: HashMap::new(),
-            exec_output: HashMap::new(),
-            exec_command: HashMap::new(),
-            exec_input: HashMap::new(),
-            exec_connecting: HashSet::new(),
-            exec_error: HashMap::new(),
+            terminal_error: HashMap::new(),
             active_streams: HashSet::new(),
             pending_actions: HashMap::new(),
             daemon_events: Vec::new(),
@@ -324,6 +323,25 @@ impl Default for CubicApp {
 }
 
 impl CubicApp {
+    /// Uses the desktop appearance already read before the window was created.
+    pub fn with_system_theme(system_theme: SystemTheme) -> Self {
+        Self {
+            system_theme,
+            ..Self::default()
+        }
+    }
+
+    fn apply_appearance(&mut self, ui: &mut Ui<'_>) {
+        let appearance = match self.config.theme {
+            ThemeMode::Auto => self.system_theme.appearance().unwrap_or(Appearance::System),
+            theme => theme.appearance(),
+        };
+        if self.applied_appearance != Some(appearance) {
+            ui.set_appearance(appearance);
+            self.applied_appearance = Some(appearance);
+        }
+    }
+
     fn ensure_engine(&mut self, ui: &mut Ui<'_>) {
         if self.engine.is_none() && !self.sample {
             let (engine, events) = EngineHandle::start(ui.waker());
@@ -732,23 +750,8 @@ impl CubicApp {
                 EngineEvent::Stats { id, sample } => {
                     self.stats.insert(id, sample);
                 }
-                EngineEvent::ExecReady { container, exec_id } => {
-                    self.status = tf!("终端已就绪：{p0}", p0 = short_id(&exec_id));
-                    self.exec_connecting.remove(&container);
-                    self.exec_error.remove(&container);
-                    self.active_streams.insert(format!("exec:{container}"));
-                }
-                EngineEvent::ExecFailed { container, message } => {
-                    self.exec_connecting.remove(&container);
-                    self.active_streams.remove(&format!("exec:{container}"));
-                    self.exec_error.insert(container, message);
-                }
-                EngineEvent::ExecOutput { container, text } => {
-                    let lines = self.exec_output.entry(container).or_default();
-                    lines.extend(text.lines().map(str::to_owned));
-                    if lines.len() > 4000 {
-                        lines.drain(..lines.len() - 4000);
-                    }
+                EngineEvent::OpenTerminalFailed { container, message } => {
+                    self.terminal_error.insert(container, message);
                 }
                 EngineEvent::ContainerActionDone { id, .. } => {
                     // Whatever the outcome, the row stops calling itself busy. The failure, if
@@ -774,9 +777,6 @@ impl CubicApp {
                 }
                 EngineEvent::StreamClosed(key) => {
                     self.active_streams.remove(&key);
-                    if let Some(container) = key.strip_prefix("exec:") {
-                        self.exec_connecting.remove(container);
-                    }
                 }
             }
         }
@@ -1423,14 +1423,10 @@ impl CubicApp {
                                 self.detail_tab = tab;
                             }
                             ContainerRowAction::OpenTerminal => {
-                                let shell = self
-                                    .exec_command
-                                    .get(&id)
-                                    .cloned()
-                                    .unwrap_or_else(|| "/bin/sh".to_owned());
+                                self.terminal_error.remove(&id);
                                 self.send(EngineCommand::OpenExternalTerminal {
                                     container: id,
-                                    shell,
+                                    shell: TERMINAL_SHELL.to_owned(),
                                 });
                             }
                             ContainerRowAction::Action(action) => {
@@ -2145,7 +2141,7 @@ impl CubicApp {
                     });
                 });
                 if self.config.theme != previous_theme {
-                    ui.set_appearance(self.config.theme.appearance());
+                    self.apply_appearance(ui);
                     self.save_config();
                 }
             });
@@ -2414,10 +2410,6 @@ impl CubicApp {
             }
             DetailTab::Terminal => {
                 let theme = ui.theme();
-                let key = format!("exec:{id}");
-                let connected = self.active_streams.contains(&key);
-                let connecting = self.exec_connecting.contains(id);
-                let error = self.exec_error.get(id).cloned();
                 let hint = if state.is_empty() {
                     tr("容器列表尚未更新，稍后再试")
                 } else if Self::transitioning(&state) {
@@ -2428,75 +2420,24 @@ impl CubicApp {
                     tr("容器未运行，切到「启动」让它跑起来才能进入终端")
                 };
                 ui.row().w_fill().gap(8).children(|ui| {
-                    ui.text_input(
-                        self.exec_command
-                            .entry(id.to_owned())
-                            .or_insert_with(|| "/bin/sh".to_owned()),
-                    )
-                    .mono()
-                    .w_fill()
-                    .disabled(connected || connecting);
-                    if connected {
-                        if ui.button(tr("断开")).icon(IconName::Close).clicked() {
-                            self.send(EngineCommand::StopExec(id.to_owned()));
-                            self.active_streams.remove(&key);
-                        }
-                    } else {
-                        let command = self.exec_command.get(id).cloned().unwrap_or_default();
-                        let connect = ui
-                            .button(tr("连接"))
-                            .icon(IconName::Terminal)
-                            .primary()
-                            .loading(connecting)
-                            .disabled(!running || busy)
-                            .response();
-                        ui.tooltip(
-                            &connect,
-                            if running {
-                                tr("在容器内启动一个 shell")
-                            } else {
-                                hint
-                            },
-                        );
-                        if connect.clicked() {
-                            self.exec_error.remove(id);
-                            self.exec_connecting.insert(id.to_owned());
-                            self.send(EngineCommand::StartExec {
-                                container: id.to_owned(),
-                                command,
-                            });
-                        }
-                    }
-                    if ui
-                        .button(tr("清空"))
-                        .outline()
-                        .disabled(self.exec_output.get(id).is_none_or(Vec::is_empty))
-                        .clicked()
-                    {
-                        self.exec_output.remove(id);
-                    }
                     let local = ui
-                        .button(tr("本地终端"))
+                        .button(tr("在本地终端打开"))
                         .icon(IconName::ExternalLink)
-                        .outline()
+                        .primary()
                         .disabled(!running || busy)
                         .response();
                     ui.tooltip(&local, tr("用系统自带终端打开，支持 Tab 补全与 Ctrl+C"));
                     if local.clicked() {
-                        let shell = self
-                            .exec_command
-                            .get(id)
-                            .cloned()
-                            .unwrap_or_else(|| "/bin/sh".to_owned());
+                        self.terminal_error.remove(id);
                         self.send(EngineCommand::OpenExternalTerminal {
                             container: id.to_owned(),
-                            shell,
+                            shell: TERMINAL_SHELL.to_owned(),
                         });
                     }
                 });
                 // Why the terminal is not there, in the pane the terminal would be in — the status
                 // bar at the foot of the window is behind this sheet.
-                if !running && !connected {
+                if !running {
                     ui.row()
                         .w_fill()
                         .gap(8)
@@ -2510,7 +2451,8 @@ impl CubicApp {
                                 .text_color(theme.warning);
                             ui.text(hint).text_sm().muted();
                         });
-                } else if let Some(error) = &error {
+                }
+                if let Some(error) = self.terminal_error.get(id) {
                     ui.row()
                         .w_fill()
                         .gap(8)
@@ -2522,48 +2464,6 @@ impl CubicApp {
                             ui.icon(IconName::Error).size(15).text_color(theme.danger);
                             ui.text(error).text_sm().text_color(theme.danger);
                         });
-                }
-                let output = self.exec_output.get(id).cloned().unwrap_or_default();
-                if output.is_empty() {
-                    ui.row().w_fill().h(260).center().children(|ui| {
-                        ui.text(if connected {
-                            tr("已连接。在下面的输入框里输入命令，回车发送。")
-                        } else {
-                            tr("尚未连接。点「连接」在容器内打开一个 shell。")
-                        })
-                        .muted();
-                    });
-                } else {
-                    ui.list(output.len())
-                        .h(260)
-                        .stick_to_end()
-                        .show(|ui, index| {
-                            ui.text(&output[index]).mono();
-                        });
-                }
-                let submitted = {
-                    let input = self.exec_input.entry(id.to_owned()).or_default();
-                    ui.text_input(input)
-                        .mono()
-                        .placeholder(if connected {
-                            tr("输入命令，回车发送")
-                        } else {
-                            tr("连接后才能发送命令")
-                        })
-                        .disabled(!connected)
-                        .submitted()
-                };
-                if submitted {
-                    let line = self.exec_input.get(id).cloned().unwrap_or_default();
-                    if !line.trim().is_empty() {
-                        self.send(EngineCommand::SendExec {
-                            container: id.to_owned(),
-                            line,
-                        });
-                    }
-                    if let Some(input) = self.exec_input.get_mut(id) {
-                        input.clear();
-                    }
                 }
             }
             DetailTab::Inspect => self.json_detail(ui, &format!("container:{id}")),
@@ -3027,6 +2927,8 @@ impl CubicApp {
 
 impl App for CubicApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        self.system_theme.watch(ui.waker());
+        self.apply_appearance(ui);
         self.ensure_engine(ui);
         if let Some(key) = self.dialog_request.take() {
             ui.open_dialog(key);
