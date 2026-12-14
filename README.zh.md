@@ -6,7 +6,7 @@
     <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-v0.1.1-blue" alt="版本 v0.1.1" /></a>
     <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.89%2B-orange?logo=rust&amp;logoColor=white" alt="Rust 1.89+" /></a>
     <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey" alt="Linux、macOS 和 Windows" />
-    <a href="https://cpui.io"><img src="https://img.shields.io/badge/UI-CPUI%200.2-5B8FF9" alt="CPUI 0.2" /></a>
+    <a href="https://cpui.io"><img src="https://img.shields.io/badge/UI-CPUI%200.3-5B8FF9" alt="CPUI 0.3" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="Apache-2.0 许可证" /></a>
   </p>
   <p><a href="https://ja-plus.github.io/cubic/">项目网站</a> · <strong>中文</strong> · <a href="README.md">English</a> · <a href="CHANGELOG.md">更新日志</a></p>

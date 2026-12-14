@@ -39,7 +39,7 @@ depends = [
 [dependencies]
 bollard = "0.22.0"
 bytes = "1"
-cpui = "0.2.0"
+cpui = "0.3.0"
 futures-util = "0.3"
 tar = "0.4"
 walkdir = "2"
@@ -53,7 +53,7 @@ zbus = "5"
 
 [dev-dependencies]
 # For the PNG the offscreen example writes; the app itself draws through cpui.
-cpui-render = "0.2.0"
+cpui-render = "0.3.0"
 
 [profile.dev.package."*"]
 opt-level = 1
