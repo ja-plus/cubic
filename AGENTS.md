@@ -4,7 +4,7 @@ Notes for coding agents working on Cubic. Read this before changing `src/ui.rs` 
 
 ## What the app is
 
-Cubic is a Docker desktop GUI: Rust 2024 (rust-version 1.89), the CPUI 0.3 immediate-mode UI drawn
+Cubic is a Docker desktop GUI: Rust 2024 (rust-version 1.89), the CPUI 0.4 immediate-mode UI drawn
 on the CPU, and bollard 0.22 against the Docker Engine API. All interface strings are Chinese;
 comments, identifiers and commits are English.
 
@@ -88,7 +88,7 @@ XDG_CONFIG_HOME=/tmp/cubic-lang-en CUBIC_LANG=en CUBIC_SAMPLE=1 \
   cargo run --release --example render -- settings /tmp/settings-en.png 1280 800 1.5
 ```
 
-## CPUI 0.3 behaviour worth knowing
+## CPUI 0.4 behaviour worth knowing
 
 These cost real debugging time; they are not bugs in this app.
 
