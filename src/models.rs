@@ -39,6 +39,31 @@ pub struct ImageInfo {
     pub created: i64,
     pub size: u64,
     pub containers: i64,
+    /// Short id of the local parent image, when this image was built from another local one.
+    pub parent: Option<String>,
+    /// Short ids of the images whose parent is this image.
+    pub children: Vec<String>,
+}
+
+/// Fills every image's `children` from the other images' `parent` links. All ids are compared
+/// shortened, as the lists carry them.
+pub fn link_image_children(images: &mut [ImageInfo]) {
+    let mut children: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    for image in images.iter() {
+        if let Some(parent) = &image.parent {
+            children
+                .entry(parent.clone())
+                .or_default()
+                .push(image.id.clone());
+        }
+    }
+    for image in images.iter_mut() {
+        if let Some(mut ids) = children.remove(&image.id) {
+            ids.sort();
+            image.children = ids;
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]

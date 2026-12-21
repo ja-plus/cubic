@@ -7,8 +7,8 @@ use crate::models::*;
 use crate::system_theme::SystemTheme;
 use crate::tf;
 use cpui::{
-    App, Appearance, Bitmap, Color, FileDialog, Font, FontWeight, IconName, Sizing, TableRow, Tone,
-    Ui,
+    App, Appearance, Bitmap, Color, FileDialog, Font, FontWeight, IconName, Key, Sizing, TableRow,
+    Tone, Ui,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -197,6 +197,7 @@ pub struct CubicApp {
     compose_projects: Vec<ComposeProject>,
     task_outputs: Vec<(String, String, bool)>,
 
+    selected_container: Option<String>,
     selected_image: Option<String>,
     selected_network: Option<String>,
     selected_volume: Option<String>,
@@ -274,6 +275,7 @@ impl Default for CubicApp {
             volumes: Vec::new(),
             compose_projects: Vec::new(),
             task_outputs: Vec::new(),
+            selected_container: None,
             selected_image: None,
             selected_network: None,
             selected_volume: None,
@@ -412,6 +414,54 @@ impl CubicApp {
                 })
                 .collect::<String>()
         };
+        let shared_base = id(0xd2);
+        let mut images = vec![
+            Sample::image(
+                &id(0x07),
+                "nginx:1.27-alpine, nginx:alpine",
+                192,
+                ago(43_200),
+                1,
+                None,
+            ),
+            Sample::image(
+                &id(0x88),
+                "ghcr.io/acme/orders-api:2.4.1",
+                228,
+                ago(600),
+                1,
+                Some(&shared_base),
+            ),
+            Sample::image(
+                &id(0x3e),
+                "ghcr.io/acme/orders-worker:2.4.1",
+                196,
+                ago(600),
+                1,
+                Some(&shared_base),
+            ),
+            Sample::image(&id(0x91), "postgres:16-alpine", 246, ago(20_160), 1, None),
+            Sample::image(
+                &id(0x4f),
+                "grafana/grafana:11.2.0",
+                402,
+                ago(28_800),
+                1,
+                None,
+            ),
+            Sample::image(
+                &id(0xc6),
+                "prom/prometheus:v2.54.1",
+                286,
+                ago(40_320),
+                1,
+                None,
+            ),
+            Sample::image(&id(0x15), "python:3.12-slim", 124, ago(14_400), 0, None),
+            Sample::image(&id(0x6b), "alpine:3.20", 8, ago(57_600), 0, None),
+            Sample::image(&shared_base, "<none>", 64, ago(120), 0, None),
+        ];
+        link_image_children(&mut images);
 
         Self {
             sample: true,
@@ -504,29 +554,7 @@ impl CubicApp {
                     "",
                 ),
             ],
-            images: vec![
-                Sample::image(
-                    &id(0x07),
-                    "nginx:1.27-alpine, nginx:alpine",
-                    192,
-                    ago(43_200),
-                    1,
-                ),
-                Sample::image(&id(0x88), "ghcr.io/acme/orders-api:2.4.1", 228, ago(600), 1),
-                Sample::image(
-                    &id(0x3e),
-                    "ghcr.io/acme/orders-worker:2.4.1",
-                    196,
-                    ago(600),
-                    1,
-                ),
-                Sample::image(&id(0x91), "postgres:16-alpine", 246, ago(20_160), 1),
-                Sample::image(&id(0x4f), "grafana/grafana:11.2.0", 402, ago(28_800), 1),
-                Sample::image(&id(0xc6), "prom/prometheus:v2.54.1", 286, ago(40_320), 1),
-                Sample::image(&id(0x15), "python:3.12-slim", 124, ago(14_400), 0),
-                Sample::image(&id(0x6b), "alpine:3.20", 8, ago(57_600), 0),
-                Sample::image(&id(0xd2), "<none>", 64, ago(120), 0),
-            ],
+            images,
             networks: vec![
                 Sample::network(&id(0x21), "bridge", "bridge", "local", "172.17.0.0/16", 3),
                 Sample::network(&id(0x9a), "host", "host", "local", "", 0),
@@ -699,7 +727,16 @@ impl CubicApp {
                 EngineEvent::Status(text) => self.status = text,
                 EngineEvent::Error(text) => self.status = tf!("错误：{text}", text = text),
                 EngineEvent::Overview(value) => self.overview = value,
-                EngineEvent::Containers(items) => self.containers = items,
+                EngineEvent::Containers(items) => {
+                    self.containers = items;
+                    if self
+                        .selected_container
+                        .as_ref()
+                        .is_some_and(|id| !self.containers.iter().any(|item| &item.id == id))
+                    {
+                        self.selected_container = None;
+                    }
+                }
                 EngineEvent::Images(items) => {
                     self.images = items;
                     if self
@@ -845,6 +882,11 @@ impl CubicApp {
                 query.is_empty()
                     || item.tags.to_lowercase().contains(&query)
                     || item.id.contains(&query)
+                    || item
+                        .parent
+                        .as_ref()
+                        .is_some_and(|parent| parent.contains(&query))
+                    || item.children.iter().any(|child| child.contains(&query))
             })
             .map(|(index, _)| index)
             .collect()
@@ -1184,6 +1226,79 @@ impl CubicApp {
         (room - fixed.iter().sum::<f32>()).max(min)
     }
 
+    /// Whether one of the app's modal surfaces is open, so a page shortcut stays quiet.
+    fn any_dialog_open(ui: &Ui<'_>) -> bool {
+        [
+            "create-container",
+            "pull-image",
+            "tag-image",
+            "create-network",
+            "connect-network",
+            "create-volume",
+            "rename-container",
+            "confirm",
+            "detail",
+        ]
+        .iter()
+        .any(|key| ui.is_dialog_open(*key))
+    }
+
+    /// An image as a person reads it in a relation: its tags and short id, or `<none>` and the id
+    /// when it is a dangling intermediate layer.
+    fn image_label(images: &[ImageInfo], id: &str) -> String {
+        let id = short_id(id);
+        let tags = images
+            .iter()
+            .find(|image| short_id(&image.id) == id)
+            .map(|image| image.tags.as_str())
+            .filter(|tags| !tags.is_empty() && *tags != "<none>");
+        match tags {
+            Some(tags) => format!("{tags} ({id})"),
+            None => format!("<none> ({id})"),
+        }
+    }
+
+    /// Draws a vertical list of clickable related images and returns the id of the one clicked.
+    fn image_link_list(ui: &mut Ui<'_>, items: &[(String, String)]) -> Option<String> {
+        let mut clicked = None;
+        ui.column().w_fill().gap(2).children(|ui| {
+            for (id, label) in items {
+                if ui
+                    .button(label)
+                    .link()
+                    .small()
+                    .icon(IconName::ArrowRight)
+                    .clicked()
+                {
+                    clicked = Some(id.clone());
+                }
+            }
+        });
+        clicked
+    }
+
+    /// Selects an image row in the list, dropping a search filter that would hide it.
+    fn select_image(&mut self, id: &str) {
+        let short = short_id(id);
+        let Some(target) = self
+            .images
+            .iter()
+            .find(|image| short_id(&image.id) == short)
+            .map(|image| image.id.clone())
+        else {
+            return;
+        };
+        if !self.search.trim().is_empty()
+            && !self
+                .visible_images()
+                .iter()
+                .any(|&index| self.images[index].id == target)
+        {
+            self.search.clear();
+        }
+        self.selected_image = Some(target);
+    }
+
     /// The references of the images that are here: every tag of every image, never a dangling
     /// image, which has no reference to name it by.
     fn local_image_tags(&self) -> Vec<String> {
@@ -1209,6 +1324,7 @@ impl CubicApp {
                     .icon(IconName::More)
                     .icon_only()
                     .ghost()
+                    .tooltip(tr("行操作"))
                     .response();
                 ui.dropdown_menu(&trigger)
                     .align(cpui::Align::End)
@@ -1259,6 +1375,9 @@ impl CubicApp {
 
     fn containers_page(&mut self, ui: &mut Ui<'_>) {
         let visible = self.visible_containers();
+        let mut selected = visible.iter().position(|&index| {
+            Some(&self.containers[index].id) == self.selected_container.as_ref()
+        });
         let rows = self.containers.clone();
 
         ui.column()
@@ -1397,6 +1516,7 @@ impl CubicApp {
                         .table(&columns, visible.len())
                         .row_height(row_height)
                         .h_fill()
+                        .selected(&mut selected)
                         .column_widths(&mut self.container_widths)
                         .show(|row, index| {
                             let item = &rows[visible[index]];
@@ -1412,6 +1532,23 @@ impl CubicApp {
                             Self::row_menu(row, &item.id, |ui| menu(ui, item));
                         });
                     Self::row_context_menu(ui, table, &visible, &rows, |item| &item.id, menu);
+                    if row_action.is_none()
+                        && ui.key_pressed(Key::Delete)
+                        && !Self::any_dialog_open(ui)
+                        && let Some(index) = selected.and_then(|index| visible.get(index)).copied()
+                    {
+                        let item = &rows[index];
+                        let busy =
+                            pending.contains_key(&item.id) || Self::transitioning(&item.state);
+                        if !busy {
+                            row_action = Some((
+                                item.id.clone(),
+                                ContainerRowAction::Remove {
+                                    force: item.state == "running",
+                                },
+                            ));
+                        }
+                    }
                     if let Some((id, action)) = row_action {
                         match action {
                             ContainerRowAction::Remove { force } => {
@@ -1439,6 +1576,9 @@ impl CubicApp {
                         }
                     }
                 }
+                self.selected_container = selected
+                    .and_then(|index| visible.get(index))
+                    .map(|&index| rows[index].id.clone());
             });
     }
 
@@ -1510,7 +1650,7 @@ impl CubicApp {
                 } else {
                     let tags = Self::stretch_width(
                         ui,
-                        &[130.0, 100.0, 64.0, 88.0, ACTION_COLUMN_WIDTH],
+                        &[130.0, 84.0, 100.0, 64.0, 88.0, ACTION_COLUMN_WIDTH],
                         180.0,
                     );
                     let mut row_action = None;
@@ -1518,6 +1658,10 @@ impl CubicApp {
                     let columns = [
                         cpui::TableColumn::new(tr("标签")).w(tags).resizable(),
                         cpui::TableColumn::new("ID").w(130).resizable(),
+                        cpui::TableColumn::new(tr("子镜像"))
+                            .w(84)
+                            .align(cpui::Align::End)
+                            .resizable(),
                         cpui::TableColumn::new(tr("大小"))
                             .w(100)
                             .align(cpui::Align::End)
@@ -1563,13 +1707,41 @@ impl CubicApp {
                         .show(|row, index| {
                             let item = &rows[visible[index]];
                             CellText::Medium.show(row, &item.tags);
-                            CellText::Mono.show(row, &item.id);
+                            CellText::Mono.show(row, short_id(&item.id));
+                            let child_tip = (!item.children.is_empty()).then(|| {
+                                let labels = item
+                                    .children
+                                    .iter()
+                                    .map(|child| Self::image_label(&rows, child))
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                tf!("子镜像：{p0}", p0 = labels)
+                            });
+                            CellText::Number.show_value(
+                                row,
+                                if item.children.is_empty() {
+                                    "-".to_owned()
+                                } else {
+                                    item.children.len().to_string()
+                                },
+                                child_tip.as_deref(),
+                            );
                             CellText::Number.show(row, human_bytes(item.size));
                             CellText::Number.show(row, container_count(item.containers));
                             CellText::Muted.show(row, relative_time(item.created));
                             Self::row_menu(row, &format!("image-{}", item.id), |ui| menu(ui, item));
                         });
                     Self::row_context_menu(ui, table, &visible, &rows, |item| &item.id, menu);
+                    if row_action.is_none()
+                        && ui.key_pressed(Key::Delete)
+                        && !Self::any_dialog_open(ui)
+                        && let Some(index) = selected.and_then(|index| visible.get(index)).copied()
+                    {
+                        row_action = Some(ResourceRowAction::Confirm(ConfirmAction::RemoveImage {
+                            id: rows[index].id.clone(),
+                            force: false,
+                        }));
+                    }
                     if let Some(action) = row_action {
                         self.apply_resource_row_action(ui, action);
                     }
@@ -1675,6 +1847,15 @@ impl CubicApp {
                             });
                         });
                     Self::row_context_menu(ui, table, &visible, &rows, |item| &item.id, menu);
+                    if row_action.is_none()
+                        && ui.key_pressed(Key::Delete)
+                        && !Self::any_dialog_open(ui)
+                        && let Some(index) = selected.and_then(|index| visible.get(index)).copied()
+                    {
+                        row_action = Some(ResourceRowAction::Confirm(
+                            ConfirmAction::RemoveNetwork(rows[index].id.clone()),
+                        ));
+                    }
                     if let Some(action) = row_action {
                         self.apply_resource_row_action(ui, action);
                     }
@@ -1770,6 +1951,15 @@ impl CubicApp {
                             });
                         });
                     Self::row_context_menu(ui, table, &visible, &rows, |item| &item.name, menu);
+                    if row_action.is_none()
+                        && ui.key_pressed(Key::Delete)
+                        && !Self::any_dialog_open(ui)
+                        && let Some(index) = selected.and_then(|index| visible.get(index)).copied()
+                    {
+                        row_action = Some(ResourceRowAction::Confirm(ConfirmAction::RemoveVolume(
+                            rows[index].name.clone(),
+                        )));
+                    }
                     if let Some(action) = row_action {
                         self.apply_resource_row_action(ui, action);
                     }
@@ -2245,11 +2435,92 @@ impl CubicApp {
             Self::modal_header(ui, "detail", &title);
             match target {
                 DetailTarget::Container(id) => self.container_detail(ui, &id),
-                DetailTarget::Image(id) => self.json_detail(ui, &format!("image:{id}")),
+                DetailTarget::Image(id) => self.image_detail(ui, &id),
                 DetailTarget::Network(id) => self.json_detail(ui, &format!("network:{id}")),
                 DetailTarget::Volume(name) => self.json_detail(ui, &format!("volume:{name}")),
             }
         });
+    }
+
+    fn image_detail(&mut self, ui: &mut Ui<'_>, id: &str) {
+        ui.tabs(
+            &mut self.detail_tab,
+            &[
+                (DetailTab::Info, tr("信息")),
+                (DetailTab::Inspect, "Inspect"),
+            ],
+        );
+        match self.detail_tab {
+            DetailTab::Info => {
+                let Some(item) = self.images.iter().find(|item| item.id == id).cloned() else {
+                    ui.text(tr("资源已不在列表中")).muted();
+                    return;
+                };
+                let none = tr("无").to_owned();
+                let parent = item
+                    .parent
+                    .as_deref()
+                    .map(|parent| Self::image_label(&self.images, parent))
+                    .unwrap_or(none);
+                let children_items = item
+                    .children
+                    .iter()
+                    .map(|child| (child.clone(), Self::image_label(&self.images, child)))
+                    .collect::<Vec<_>>();
+                let size = human_bytes(item.size);
+                let containers = container_count(item.containers);
+                let created = relative_time(item.created);
+                let id = short_id(&item.id);
+                ui.card().children(|ui| {
+                    Self::info_rows(
+                        ui,
+                        &[
+                            (tr("标签"), item.tags.as_str()),
+                            ("ID", id.as_str()),
+                            (tr("父镜像"), parent.as_str()),
+                            (tr("大小"), size.as_str()),
+                            (tr("容器"), containers.as_str()),
+                            (tr("创建"), created.as_str()),
+                        ],
+                        InfoValue::Text,
+                    );
+                });
+                let mut jump = None;
+                if !children_items.is_empty() {
+                    let theme = ui.theme();
+                    ui.card().children(|ui| {
+                        ui.row().w_fill().items_center().gap(8).children(|ui| {
+                            ui.icon(IconName::Layers).size(16).text_color(theme.accent);
+                            ui.text(tr("子镜像")).font_bold();
+                            ui.badge(children_items.len().to_string());
+                        });
+                        jump = Self::image_link_list(ui, &children_items);
+                    });
+                    ui.row()
+                        .w_fill()
+                        .items_start()
+                        .gap(8)
+                        .px(10)
+                        .py(8)
+                        .rounded(8)
+                        .bg(theme.danger.alpha(0.1))
+                        .children(|ui| {
+                            ui.icon(IconName::Error).size(15).text_color(theme.danger);
+                            ui.text(tf!(
+                                "该镜像有 {p0} 个子镜像，需先删除子镜像后才能删除此镜像。",
+                                p0 = item.children.len()
+                            ))
+                            .text_sm()
+                            .text_color(theme.danger);
+                        });
+                }
+                if let Some(child) = jump {
+                    ui.close_dialog("detail");
+                    self.select_image(&child);
+                }
+            }
+            _ => self.json_detail(ui, &format!("image:{id}")),
+        }
     }
 
     fn container_detail(&mut self, ui: &mut Ui<'_>, id: &str) {
@@ -2870,6 +3141,22 @@ impl CubicApp {
             });
         });
 
+        let blocked_children = match &self.confirm {
+            Some(ConfirmAction::RemoveImage { id, .. }) => self
+                .images
+                .iter()
+                .find(|image| &image.id == id)
+                .map(|image| image.children.clone())
+                .filter(|children| !children.is_empty()),
+            _ => None,
+        };
+        let blocked_items = blocked_children.as_ref().map(|children| {
+            children
+                .iter()
+                .map(|child| (child.clone(), Self::image_label(&self.images, child)))
+                .collect::<Vec<_>>()
+        });
+        let mut clicked_child: Option<String> = None;
         let confirmed = {
             let title = match &self.confirm {
                 Some(ConfirmAction::RemoveContainer { force, .. }) => {
@@ -2888,9 +3175,42 @@ impl CubicApp {
             let mut confirmed = false;
             Self::dialog(ui, "confirm", title, |ui| {
                 ui.text(tr("此操作不可撤销。")).muted();
+                if let Some(items) = &blocked_items {
+                    let theme = ui.theme();
+                    ui.row()
+                        .w_fill()
+                        .items_start()
+                        .gap(8)
+                        .px(10)
+                        .py(8)
+                        .rounded(8)
+                        .bg(theme.danger.alpha(0.1))
+                        .children(|ui| {
+                            ui.icon(IconName::Error).size(15).text_color(theme.danger);
+                            ui.column().w_fill().gap(6).children(|ui| {
+                                ui.text(tf!(
+                                    "该镜像有 {p0} 个子镜像，需先删除子镜像后才能删除此镜像。",
+                                    p0 = items.len()
+                                ))
+                                .text_sm()
+                                .text_color(theme.danger);
+                                ui.text(tr("子镜像"))
+                                    .text_sm()
+                                    .font_medium()
+                                    .text_color(theme.danger);
+                                if let Some(child) = Self::image_link_list(ui, items) {
+                                    clicked_child = Some(child);
+                                }
+                            });
+                        });
+                }
                 ui.row().w_fill().gap(8).justify_end().children(|ui| {
                     let cancel = ui.button(tr("取消")).outline().response();
-                    let accept = ui.button(tr("确认")).danger().clicked();
+                    let accept = ui
+                        .button(tr("确认"))
+                        .danger()
+                        .disabled(blocked_children.is_some())
+                        .clicked();
                     if cancel.clicked() || accept {
                         ui.close_dialog("confirm");
                     } else if cancel.rect().w == 0.0 && ui.is_dialog_open("confirm") {
@@ -2899,6 +3219,9 @@ impl CubicApp {
                     confirmed = accept;
                 });
             });
+            if clicked_child.is_some() {
+                ui.close_dialog("confirm");
+            }
             confirmed
         };
         if !ui.is_dialog_open("confirm") {
@@ -2921,6 +3244,9 @@ impl CubicApp {
                 };
                 self.send(command);
             }
+        }
+        if let Some(child) = clicked_child {
+            self.select_image(&child);
         }
     }
 }
@@ -3033,13 +3359,22 @@ impl Sample {
         }
     }
 
-    fn image(id: &str, tags: &str, megabytes: u64, created: i64, containers: i64) -> ImageInfo {
+    fn image(
+        id: &str,
+        tags: &str,
+        megabytes: u64,
+        created: i64,
+        containers: i64,
+        parent: Option<&str>,
+    ) -> ImageInfo {
         ImageInfo {
-            id: id.to_owned(),
+            id: short_id(id),
             tags: tags.to_owned(),
             created,
             size: megabytes * 1_000_000,
             containers,
+            parent: parent.map(short_id),
+            children: Vec::new(),
         }
     }
 

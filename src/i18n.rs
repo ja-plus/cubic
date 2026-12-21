@@ -859,6 +859,58 @@ static PHRASES: &[Phrase] = &[
             "Нет образов по запросу.",
         ],
     ),
+    (
+        "子镜像",
+        [
+            "Children",
+            "子イメージ",
+            "자식 이미지",
+            "Unterbilder",
+            "Enfants",
+            "Filhas",
+            "Дочерние",
+        ],
+    ),
+    (
+        "父镜像",
+        [
+            "Parent image",
+            "親イメージ",
+            "부모 이미지",
+            "Übergeordnetes Image",
+            "Image parent",
+            "Imagem pai",
+            "Родительский образ",
+        ],
+    ),
+    (
+        "无",
+        ["None", "なし", "없음", "Keine", "Aucun", "Nenhum", "Нет"],
+    ),
+    (
+        "子镜像：{}",
+        [
+            "Child images: {}",
+            "子イメージ：{}",
+            "자식 이미지: {}",
+            "Unterbilder: {}",
+            "Images enfants : {}",
+            "Imagens filhas: {}",
+            "Дочерние образы: {}",
+        ],
+    ),
+    (
+        "该镜像有 {} 个子镜像，需先删除子镜像后才能删除此镜像。",
+        [
+            "This image has {} child images. Delete the child images first before deleting this image.",
+            "このイメージには {} 個の子イメージがあります。このイメージを削除する前に子イメージを削除してください。",
+            "이 이미지에는 자식 이미지가 {}개 있습니다. 이 이미지를 삭제하려면 먼저 자식 이미지를 삭제하세요.",
+            "Dieses Image hat {} Unterbilder. Löschen Sie zuerst die Unterbilder, bevor Sie dieses Image löschen.",
+            "Cette image a {} images enfants. Supprimez d'abord les images enfants avant de supprimer cette image.",
+            "Esta imagem tem {} imagens filhas. Exclua primeiro as imagens filhas antes de excluir esta imagem.",
+            "У этого образа есть дочерние образы ({}). Сначала удалите дочерние образы, затем этот образ.",
+        ],
+    ),
     ("标签", ["Tag", "タグ", "태그", "Tag", "Tag", "Tag", "Тег"]),
     (
         "大小",

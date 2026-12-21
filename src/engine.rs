@@ -886,7 +886,7 @@ async fn refresh_images(docker: &Docker, events: &EventSender, waker: &Waker) {
     let options = ListImagesOptionsBuilder::default().all(true).build();
     match docker.list_images(Some(options)).await {
         Ok(list) => {
-            let items = list
+            let mut items: Vec<ImageInfo> = list
                 .iter()
                 .map(|image| ImageInfo {
                     id: short_id(&image.id),
@@ -898,8 +898,12 @@ async fn refresh_images(docker: &Docker, events: &EventSender, waker: &Waker) {
                     created: image.created,
                     size: image.size.max(0) as u64,
                     containers: image.containers,
+                    parent: (!image.parent_id.trim().is_empty())
+                        .then(|| short_id(&image.parent_id)),
+                    children: Vec::new(),
                 })
                 .collect();
+            link_image_children(&mut items);
             emit(events, waker, EngineEvent::Images(items));
         }
         Err(error) => error_event(events, waker, tr("读取镜像列表"), error),
