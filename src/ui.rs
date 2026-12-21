@@ -3164,6 +3164,17 @@ impl CubicApp {
                     .find(|network| &network.id == id)
                     .cloned()
             });
+            let containers: Vec<(String, String)> = self
+                .containers
+                .iter()
+                .map(|container| (container.name.clone(), container.name.clone()))
+                .collect();
+            let stopped: Vec<String> = self
+                .containers
+                .iter()
+                .filter(|container| container.state != "running" && container.state != "paused")
+                .map(|container| container.name.clone())
+                .collect();
             ui.form().children(|ui| {
                 ui.field(tr("网络")).children(|ui| {
                     ui.text(
@@ -3173,8 +3184,9 @@ impl CubicApp {
                     );
                 });
                 ui.field(tr("容器")).children(|ui| {
-                    ui.text_input(&mut self.connect_container)
-                        .placeholder(tr("容器名称或 ID"))
+                    ui.combobox(&mut self.connect_container, &containers)
+                        .placeholder(tr("选择容器"))
+                        .disabled_options(&stopped)
                         .w_fill();
                 });
             });

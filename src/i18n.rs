@@ -2250,15 +2250,15 @@ static PHRASES: &[Phrase] = &[
         ],
     ),
     (
-        "容器名称或 ID",
+        "选择容器",
         [
-            "Container name or ID",
-            "コンテナ名または ID",
-            "컨테이너 이름 또는 ID",
-            "Container-Name oder -ID",
-            "Nom ou ID du conteneur",
-            "Nome ou ID do contêiner",
-            "Имя или ID контейнера",
+            "Select a container",
+            "コンテナを選択",
+            "컨테이너 선택",
+            "Container auswählen",
+            "Sélectionner un conteneur",
+            "Selecionar um contêiner",
+            "Выберите контейнер",
         ],
     ),
     (
