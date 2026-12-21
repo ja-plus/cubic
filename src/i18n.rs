@@ -911,6 +911,18 @@ static PHRASES: &[Phrase] = &[
             "У этого образа есть дочерние образы ({}). Сначала удалите дочерние образы, затем этот образ.",
         ],
     ),
+    (
+        "该镜像被多个标签引用，强制删除会同时移除它的全部 {p0} 个标签。",
+        [
+            "This image is referenced by multiple tags. Force-removing it will remove all {p0} of its tags.",
+            "このイメージは複数のタグから参照されています。強制削除すると {p0} 個のタグがすべて削除されます。",
+            "이 이미지는 여러 태그에서 참조됩니다. 강제 삭제하면 {p0}개의 태그가 모두 제거됩니다.",
+            "Dieses Image wird von mehreren Tags referenziert. Beim zwangsweisen Entfernen werden alle {p0} Tags entfernt.",
+            "Cette image est référencée par plusieurs tags. La suppression forcée supprimera ses {p0} tags.",
+            "Esta imagem é referenciada por várias tags. A remoção forçada excluirá todas as {p0} tags.",
+            "Этот образ используется несколькими тегами. Принудительное удаление удалит все его теги ({p0}).",
+        ],
+    ),
     ("标签", ["Tag", "タグ", "태그", "Tag", "Tag", "Tag", "Тег"]),
     (
         "大小",
@@ -2307,6 +2319,18 @@ static PHRASES: &[Phrase] = &[
             "Supprimer le conteneur de force?",
             "Remover o contêiner à força?",
             "Принудительно удалить контейнер?",
+        ],
+    ),
+    (
+        "强制删除镜像？",
+        [
+            "Force-remove the image?",
+            "イメージを強制削除しますか？",
+            "이미지를 강제 삭제할까요?",
+            "Image zwangsweise entfernen?",
+            "Supprimer l'image de force ?",
+            "Remover a imagem à força?",
+            "Принудительно удалить образ?",
         ],
     ),
     (

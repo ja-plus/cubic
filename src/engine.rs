@@ -291,6 +291,7 @@ async fn run(
                 refresh_containers(&docker, true, &events, &waker).await;
             }
             EngineCommand::ImageAction { id, action } => {
+                let done = action.clone();
                 let result = match action {
                     ImageAction::Remove { force } => {
                         let options = RemoveImageOptionsBuilder::default().force(force).build();
@@ -307,7 +308,7 @@ async fn run(
                         docker.tag_image(&id, Some(options)).await
                     }
                 };
-                match result {
+                let error = match result {
                     Ok(()) => {
                         emit(
                             &events,
@@ -315,9 +316,23 @@ async fn run(
                             EngineEvent::Status(tr("镜像操作完成").to_owned()),
                         );
                         refresh_images(&docker, &events, &waker).await;
+                        None
                     }
-                    Err(error) => error_event(&events, &waker, tr("镜像操作失败"), error),
-                }
+                    Err(error) => {
+                        let message = error.to_string();
+                        error_event(&events, &waker, tr("镜像操作失败"), &message);
+                        Some(message)
+                    }
+                };
+                emit(
+                    &events,
+                    &waker,
+                    EngineEvent::ImageActionDone {
+                        id,
+                        action: done,
+                        error,
+                    },
+                );
             }
             EngineCommand::CreateContainer(params) => {
                 match create_container(&docker, params).await {
@@ -532,17 +547,29 @@ async fn run(
                     Err(error) => error_event(&events, &waker, tr("创建网络失败"), error),
                 }
             }
-            EngineCommand::RemoveNetwork(name) => match docker.remove_network(&name).await {
-                Ok(()) => {
-                    emit(
-                        &events,
-                        &waker,
-                        EngineEvent::Status(tf!("网络已删除：{name}", name = name)),
-                    );
-                    refresh_networks(&docker, &events, &waker).await;
-                }
-                Err(error) => error_event(&events, &waker, tr("删除网络失败"), error),
-            },
+            EngineCommand::RemoveNetwork(name) => {
+                let error = match docker.remove_network(&name).await {
+                    Ok(()) => {
+                        emit(
+                            &events,
+                            &waker,
+                            EngineEvent::Status(tf!("网络已删除：{name}", name = name)),
+                        );
+                        refresh_networks(&docker, &events, &waker).await;
+                        None
+                    }
+                    Err(error) => {
+                        let message = error.to_string();
+                        error_event(&events, &waker, tr("删除网络失败"), &message);
+                        Some(message)
+                    }
+                };
+                emit(
+                    &events,
+                    &waker,
+                    EngineEvent::NetworkActionDone { id: name, error },
+                );
+            }
             EngineCommand::ConnectNetwork { network, container } => {
                 let config = NetworkConnectRequest {
                     container: container.clone(),
@@ -597,7 +624,7 @@ async fn run(
             }
             EngineCommand::RemoveVolume(name) => {
                 let options = RemoveVolumeOptionsBuilder::default().force(true).build();
-                match docker.remove_volume(&name, Some(options)).await {
+                let error = match docker.remove_volume(&name, Some(options)).await {
                     Ok(()) => {
                         emit(
                             &events,
@@ -605,9 +632,19 @@ async fn run(
                             EngineEvent::Status(tf!("数据卷已删除：{name}", name = name)),
                         );
                         refresh_volumes(&docker, &events, &waker).await;
+                        None
                     }
-                    Err(error) => error_event(&events, &waker, tr("删除数据卷失败"), error),
-                }
+                    Err(error) => {
+                        let message = error.to_string();
+                        error_event(&events, &waker, tr("删除数据卷失败"), &message);
+                        Some(message)
+                    }
+                };
+                emit(
+                    &events,
+                    &waker,
+                    EngineEvent::VolumeActionDone { name, error },
+                );
             }
             EngineCommand::Prune(target) => {
                 let result: Result<Value, bollard::errors::Error> = match target {

@@ -45,6 +45,23 @@ pub struct ImageInfo {
     pub children: Vec<String>,
 }
 
+impl ImageInfo {
+    /// The individual repository:tag references of the image; a dangling image has none.
+    pub fn tag_list(&self) -> Vec<&str> {
+        self.tags
+            .split(',')
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty() && *tag != "<none>")
+            .collect()
+    }
+
+    /// Docker refuses to delete an image by ID unless it has at most one tag reference;
+    /// removing a multi-tag image has to be forced, which drops every tag at once.
+    pub fn needs_force_remove(&self) -> bool {
+        self.tag_list().len() > 1
+    }
+}
+
 /// Fills every image's `children` from the other images' `parent` links. All ids are compared
 /// shortened, as the lists carry them.
 pub fn link_image_children(images: &mut [ImageInfo]) {
@@ -309,6 +326,23 @@ pub enum EngineEvent {
     ContainerActionDone {
         id: String,
         action: ContainerAction,
+        error: Option<String>,
+    },
+    /// An image command has finished, whether it worked or not: the page stops showing a
+    /// pending removal.
+    ImageActionDone {
+        id: String,
+        action: ImageAction,
+        error: Option<String>,
+    },
+    /// Removing a network has finished, whether it worked or not.
+    NetworkActionDone {
+        id: String,
+        error: Option<String>,
+    },
+    /// Removing a volume has finished, whether it worked or not.
+    VolumeActionDone {
+        name: String,
         error: Option<String>,
     },
     DaemonEvent(String),

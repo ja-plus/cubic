@@ -51,6 +51,28 @@ impl CellText {
     }
 
     fn show_value(self, row: &mut TableRow<'_, '_>, value: impl Display, full: Option<&str>) {
+        self.show_value_state(row, value, full, false);
+    }
+
+    /// Like [`Self::show_value`], with a spinner and "删除中" badge while the row is being
+    /// removed.
+    fn show_removal(
+        self,
+        row: &mut TableRow<'_, '_>,
+        value: impl Display,
+        full: Option<&str>,
+        removing: bool,
+    ) {
+        self.show_value_state(row, value, full, removing);
+    }
+
+    fn show_value_state(
+        self,
+        row: &mut TableRow<'_, '_>,
+        value: impl Display,
+        full: Option<&str>,
+        removing: bool,
+    ) {
         static TARGET: OnceLock<Bitmap> = OnceLock::new();
         let value = value.to_string();
         row.cell(|ui| {
@@ -61,6 +83,7 @@ impl CellText {
                 .w(Sizing::Percent(1.0))
                 .h_fill()
                 .items_center()
+                .overflow_hidden()
                 .children(|ui| {
                     let size = if matches!(self, Self::SmallMono) {
                         theme.font_size_sm
@@ -73,20 +96,31 @@ impl CellText {
                         _ => Font::ui(size),
                     };
                     font.tabular_nums = matches!(self, Self::Number);
-                    ui.text(&value)
-                        .font(font.kind)
-                        .font_weight(font.weight)
-                        .tabular_nums(font.tabular_nums)
-                        .when(matches!(self, Self::SmallMono), |text| text.text_sm())
-                        .when(
-                            matches!(self, Self::Muted | Self::Mono | Self::SmallMono),
-                            |text| text.muted(),
-                        )
-                        .when(matches!(self, Self::Number), |text| {
-                            text.text_align(cpui::Align::End)
-                        })
-                        .truncate()
-                        .w(Sizing::Percent(1.0));
+                    let content = |ui: &mut Ui<'_>, width: Sizing| {
+                        ui.text(&value)
+                            .font(font.kind)
+                            .font_weight(font.weight)
+                            .tabular_nums(font.tabular_nums)
+                            .when(matches!(self, Self::SmallMono), |text| text.text_sm())
+                            .when(
+                                matches!(self, Self::Muted | Self::Mono | Self::SmallMono),
+                                |text| text.muted(),
+                            )
+                            .when(matches!(self, Self::Number), |text| {
+                                text.text_align(cpui::Align::End)
+                            })
+                            .truncate()
+                            .w(width);
+                    };
+                    if removing {
+                        ui.row().w_fill().items_center().gap(6).children(|ui| {
+                            content(ui, Sizing::FILL);
+                            ui.spinner().size(12);
+                            ui.badge(tr("删除中")).tone(Tone::Danger);
+                        });
+                    } else {
+                        content(ui, Sizing::Percent(1.0));
+                    }
                     let target = ui
                         .image(bitmap)
                         .size(Sizing::Percent(1.0), Sizing::Percent(1.0))
@@ -112,7 +146,7 @@ fn logo() -> Option<&'static Bitmap> {
 /// How long the window size has to hold still before it is written to the settings file.
 const SIZE_SETTLE: Duration = Duration::from_millis(600);
 
-/// How long a container command may stay unanswered before its row stops calling itself busy.
+/// How long a resource command may stay unanswered before its row stops calling itself busy.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// The pages the sidebar opens.
@@ -167,6 +201,14 @@ enum ResourceRowAction {
     Confirm(ConfirmAction),
     TagImage(String),
     ConnectNetwork(String),
+}
+
+/// Identifies a row in one of the resource tables whose removal is in flight.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum RemovalKey {
+    Image(String),
+    Network(String),
+    Volume(String),
 }
 
 pub struct CubicApp {
@@ -224,6 +266,8 @@ pub struct CubicApp {
     /// The commands in flight, by container id, with when they were sent. The row shows the step
     /// and the row menu disables conflicting actions; the timestamp bounds the wait.
     pending_actions: HashMap<String, (ContainerAction, Instant)>,
+    /// Removals in flight in the image, network and volume tables, with when they were sent.
+    pending_removals: HashMap<RemovalKey, Instant>,
 
     daemon_events: Vec<String>,
     confirm: Option<ConfirmAction>,
@@ -294,6 +338,7 @@ impl Default for CubicApp {
             terminal_error: HashMap::new(),
             active_streams: HashSet::new(),
             pending_actions: HashMap::new(),
+            pending_removals: HashMap::new(),
             daemon_events: Vec::new(),
             confirm: None,
             create_container: ContainerCreateParams {
@@ -701,7 +746,12 @@ impl CubicApp {
         };
         ui.row().gap(6).children(|ui| {
             ui.spinner().size(12);
-            ui.badge(action.progress_label()).tone(Tone::Accent);
+            let tone = if matches!(action, ContainerAction::Remove { .. }) {
+                Tone::Danger
+            } else {
+                Tone::Accent
+            };
+            ui.badge(action.progress_label()).tone(tone);
         });
     }
 
@@ -709,6 +759,12 @@ impl CubicApp {
     fn begin_action(&mut self, id: &str, action: ContainerAction) {
         self.pending_actions
             .insert(id.to_owned(), (action, Instant::now()));
+    }
+
+    /// Remembers that the resource behind `key` is being removed, so its row shows the step and
+    /// the row menu disables conflicting actions.
+    fn begin_removal(&mut self, key: RemovalKey) {
+        self.pending_removals.insert(key, Instant::now());
     }
 
     fn refresh(&self) {
@@ -795,6 +851,17 @@ impl CubicApp {
                     // any, is already on the status bar from the error event before this one.
                     self.pending_actions.remove(&id);
                 }
+                EngineEvent::ImageActionDone { id, action, .. } => {
+                    if matches!(action, ImageAction::Remove { .. }) {
+                        self.pending_removals.remove(&RemovalKey::Image(id));
+                    }
+                }
+                EngineEvent::NetworkActionDone { id, .. } => {
+                    self.pending_removals.remove(&RemovalKey::Network(id));
+                }
+                EngineEvent::VolumeActionDone { name, .. } => {
+                    self.pending_removals.remove(&RemovalKey::Volume(name));
+                }
                 EngineEvent::DaemonEvent(text) => {
                     self.daemon_events.insert(0, text);
                     self.daemon_events.truncate(200);
@@ -827,9 +894,11 @@ impl CubicApp {
         // that waits out its grace period — is far below this.
         self.pending_actions
             .retain(|_, (_, since)| since.elapsed() < ACTION_TIMEOUT);
-        // While a command runs the container is on its way to another state, and the list has to
-        // be asked more often than after a daemon event for the state column to follow it.
-        let polling = !self.pending_actions.is_empty();
+        self.pending_removals
+            .retain(|_, since| since.elapsed() < ACTION_TIMEOUT);
+        // While a command runs the resource is on its way to another state, and the list has to
+        // be asked more often than after a daemon event for the state columns to follow it.
+        let polling = !self.pending_actions.is_empty() || !self.pending_removals.is_empty();
         let interval = if polling {
             Duration::from_millis(600)
         } else {
@@ -1259,19 +1328,35 @@ impl CubicApp {
     }
 
     /// Draws a vertical list of clickable related images and returns the id of the one clicked.
+    ///
+    /// Long labels are shortened with an ellipsis so they stay inside the dialog or detail card;
+    /// the tooltip has the full tag list.
     fn image_link_list(ui: &mut Ui<'_>, items: &[(String, String)]) -> Option<String> {
+        let theme = ui.theme();
         let mut clicked = None;
         ui.column().w_fill().gap(2).children(|ui| {
             for (id, label) in items {
-                if ui
-                    .button(label)
-                    .link()
-                    .small()
-                    .icon(IconName::ArrowRight)
-                    .clicked()
-                {
-                    clicked = Some(id.clone());
-                }
+                ui.row()
+                    .w_fill()
+                    .items_center()
+                    .gap(theme.spacing * 0.5)
+                    .children(|ui| {
+                        ui.icon(IconName::ArrowRight)
+                            .size(theme.font_size_sm + 2.0)
+                            .text_color(theme.accent);
+                        if let Some(key) = ui
+                            .rich_text(|t| {
+                                t.link(label.as_str(), id.as_str());
+                            })
+                            .text_sm()
+                            .truncate()
+                            .w_fill()
+                            .tooltip(label.as_str())
+                            .clicked_key()
+                        {
+                            clicked = Some(key.to_owned());
+                        }
+                    });
             }
         });
         clicked
@@ -1304,9 +1389,7 @@ impl CubicApp {
     fn local_image_tags(&self) -> Vec<String> {
         self.images
             .iter()
-            .flat_map(|image| image.tags.split(','))
-            .map(str::trim)
-            .filter(|tag| !tag.is_empty() && *tag != "<none>")
+            .flat_map(|image| image.tag_list())
             .map(str::to_owned)
             .collect()
     }
@@ -1606,6 +1689,7 @@ impl CubicApp {
             .iter()
             .position(|&index| Some(&self.images[index].id) == self.selected_image.as_ref());
         let rows = self.images.clone();
+        let pending = self.pending_removals.clone();
 
         ui.column()
             .w_fill()
@@ -1676,12 +1760,18 @@ impl CubicApp {
                             .align(cpui::Align::Center),
                     ];
                     let mut menu = |ui: &mut Ui<'_>, item: &ImageInfo| {
+                        let busy = pending.contains_key(&RemovalKey::Image(item.id.clone()));
                         if ui.menu_item(tr("详情")).icon(IconName::Info).clicked() {
                             row_action = Some(ResourceRowAction::Detail(DetailTarget::Image(
                                 item.id.clone(),
                             )));
                         }
-                        if ui.menu_item(tr("打标签")).icon(IconName::Edit).clicked() {
+                        if ui
+                            .menu_item(tr("打标签"))
+                            .icon(IconName::Edit)
+                            .disabled(busy)
+                            .clicked()
+                        {
                             row_action = Some(ResourceRowAction::TagImage(item.id.clone()));
                         }
                         ui.menu_separator();
@@ -1689,12 +1779,13 @@ impl CubicApp {
                             .menu_item(tr("删除"))
                             .icon(IconName::Trash)
                             .danger()
+                            .disabled(busy)
                             .clicked()
                         {
                             row_action =
                                 Some(ResourceRowAction::Confirm(ConfirmAction::RemoveImage {
                                     id: item.id.clone(),
-                                    force: false,
+                                    force: item.needs_force_remove(),
                                 }));
                         }
                     };
@@ -1706,7 +1797,8 @@ impl CubicApp {
                         .column_widths(&mut self.image_widths)
                         .show(|row, index| {
                             let item = &rows[visible[index]];
-                            CellText::Medium.show(row, &item.tags);
+                            let busy = pending.contains_key(&RemovalKey::Image(item.id.clone()));
+                            CellText::Medium.show_removal(row, &item.tags, None, busy);
                             CellText::Mono.show(row, short_id(&item.id));
                             let child_tip = (!item.children.is_empty()).then(|| {
                                 let labels = item
@@ -1737,10 +1829,14 @@ impl CubicApp {
                         && !Self::any_dialog_open(ui)
                         && let Some(index) = selected.and_then(|index| visible.get(index)).copied()
                     {
-                        row_action = Some(ResourceRowAction::Confirm(ConfirmAction::RemoveImage {
-                            id: rows[index].id.clone(),
-                            force: false,
-                        }));
+                        let item = &rows[index];
+                        if !pending.contains_key(&RemovalKey::Image(item.id.clone())) {
+                            row_action =
+                                Some(ResourceRowAction::Confirm(ConfirmAction::RemoveImage {
+                                    id: item.id.clone(),
+                                    force: item.needs_force_remove(),
+                                }));
+                        }
                     }
                     if let Some(action) = row_action {
                         self.apply_resource_row_action(ui, action);
@@ -1758,6 +1854,7 @@ impl CubicApp {
             .iter()
             .position(|&index| Some(&self.networks[index].id) == self.selected_network.as_ref());
         let rows = self.networks.clone();
+        let pending = self.pending_removals.clone();
 
         ui.column()
             .w_fill()
@@ -1805,9 +1902,11 @@ impl CubicApp {
                             .align(cpui::Align::Center),
                     ];
                     let mut menu = |ui: &mut Ui<'_>, item: &NetworkInfo| {
+                        let busy = pending.contains_key(&RemovalKey::Network(item.id.clone()));
                         if ui
                             .menu_item(tr("接入容器"))
                             .icon(IconName::ArrowRight)
+                            .disabled(busy)
                             .clicked()
                         {
                             row_action = Some(ResourceRowAction::ConnectNetwork(item.id.clone()));
@@ -1822,6 +1921,7 @@ impl CubicApp {
                             .menu_item(tr("删除"))
                             .icon(IconName::Trash)
                             .danger()
+                            .disabled(busy)
                             .clicked()
                         {
                             row_action = Some(ResourceRowAction::Confirm(
@@ -1837,7 +1937,8 @@ impl CubicApp {
                         .column_widths(&mut self.network_widths)
                         .show(|row, index| {
                             let item = &rows[visible[index]];
-                            CellText::Medium.show(row, &item.name);
+                            let busy = pending.contains_key(&RemovalKey::Network(item.id.clone()));
+                            CellText::Medium.show_removal(row, &item.name, None, busy);
                             CellText::Muted.show(row, &item.driver);
                             CellText::Muted.show(row, &item.scope);
                             CellText::Mono.show(row, &item.subnet);
@@ -1852,9 +1953,12 @@ impl CubicApp {
                         && !Self::any_dialog_open(ui)
                         && let Some(index) = selected.and_then(|index| visible.get(index)).copied()
                     {
-                        row_action = Some(ResourceRowAction::Confirm(
-                            ConfirmAction::RemoveNetwork(rows[index].id.clone()),
-                        ));
+                        let item = &rows[index];
+                        if !pending.contains_key(&RemovalKey::Network(item.id.clone())) {
+                            row_action = Some(ResourceRowAction::Confirm(
+                                ConfirmAction::RemoveNetwork(item.id.clone()),
+                            ));
+                        }
                     }
                     if let Some(action) = row_action {
                         self.apply_resource_row_action(ui, action);
@@ -1872,6 +1976,7 @@ impl CubicApp {
             .iter()
             .position(|&index| Some(&self.volumes[index].name) == self.selected_volume.as_ref());
         let rows = self.volumes.clone();
+        let pending = self.pending_removals.clone();
 
         ui.column()
             .w_fill()
@@ -1917,6 +2022,7 @@ impl CubicApp {
                             .align(cpui::Align::Center),
                     ];
                     let mut menu = |ui: &mut Ui<'_>, item: &VolumeInfo| {
+                        let busy = pending.contains_key(&RemovalKey::Volume(item.name.clone()));
                         if ui.menu_item(tr("详情")).icon(IconName::Info).clicked() {
                             row_action = Some(ResourceRowAction::Detail(DetailTarget::Volume(
                                 item.name.clone(),
@@ -1927,6 +2033,7 @@ impl CubicApp {
                             .menu_item(tr("删除"))
                             .icon(IconName::Trash)
                             .danger()
+                            .disabled(busy)
                             .clicked()
                         {
                             row_action = Some(ResourceRowAction::Confirm(
@@ -1942,7 +2049,8 @@ impl CubicApp {
                         .column_widths(&mut self.volume_widths)
                         .show(|row, index| {
                             let item = &rows[visible[index]];
-                            CellText::Medium.show(row, &item.name);
+                            let busy = pending.contains_key(&RemovalKey::Volume(item.name.clone()));
+                            CellText::Medium.show_removal(row, &item.name, None, busy);
                             CellText::Muted.show(row, &item.driver);
                             CellText::Mono.show(row, &item.mountpoint);
                             CellText::Muted.show(row, &item.scope);
@@ -1956,9 +2064,12 @@ impl CubicApp {
                         && !Self::any_dialog_open(ui)
                         && let Some(index) = selected.and_then(|index| visible.get(index)).copied()
                     {
-                        row_action = Some(ResourceRowAction::Confirm(ConfirmAction::RemoveVolume(
-                            rows[index].name.clone(),
-                        )));
+                        let item = &rows[index];
+                        if !pending.contains_key(&RemovalKey::Volume(item.name.clone())) {
+                            row_action = Some(ResourceRowAction::Confirm(
+                                ConfirmAction::RemoveVolume(item.name.clone()),
+                            ));
+                        }
                     }
                     if let Some(action) = row_action {
                         self.apply_resource_row_action(ui, action);
@@ -3173,6 +3284,22 @@ impl CubicApp {
                 .map(|child| (child.clone(), Self::image_label(&self.images, child)))
                 .collect::<Vec<_>>()
         });
+        let remove_image_tags = match &self.confirm {
+            Some(ConfirmAction::RemoveImage { id, .. }) => self
+                .images
+                .iter()
+                .find(|image| &image.id == id)
+                .and_then(|image| {
+                    let tags = image.tag_list();
+                    (tags.len() > 1)
+                        .then(|| tags.into_iter().map(str::to_owned).collect::<Vec<_>>())
+                }),
+            _ => None,
+        };
+        let remove_image_force = match &self.confirm {
+            Some(ConfirmAction::RemoveImage { force, .. }) => *force || remove_image_tags.is_some(),
+            _ => false,
+        };
         let mut clicked_child: Option<String> = None;
         let confirmed = {
             let title = match &self.confirm {
@@ -3183,7 +3310,13 @@ impl CubicApp {
                         tr("删除容器？")
                     }
                 }
-                Some(ConfirmAction::RemoveImage { .. }) => tr("删除镜像？"),
+                Some(ConfirmAction::RemoveImage { .. }) => {
+                    if remove_image_force {
+                        tr("强制删除镜像？")
+                    } else {
+                        tr("删除镜像？")
+                    }
+                }
                 Some(ConfirmAction::RemoveNetwork(_)) => tr("删除网络？"),
                 Some(ConfirmAction::RemoveVolume(_)) => tr("删除数据卷？"),
                 Some(ConfirmAction::Prune(_)) => tr("清理未使用资源？"),
@@ -3224,6 +3357,37 @@ impl CubicApp {
                             });
                         });
                 }
+                if let Some(tags) = &remove_image_tags {
+                    let theme = ui.theme();
+                    ui.row()
+                        .w_fill()
+                        .items_start()
+                        .gap(8)
+                        .px(10)
+                        .py(8)
+                        .rounded(8)
+                        .bg(theme.danger.alpha(0.1))
+                        .children(|ui| {
+                            ui.icon(IconName::Error).size(15).text_color(theme.danger);
+                            ui.column().w_fill().gap(4).children(|ui| {
+                                ui.text(tf!(
+                                    "该镜像被多个标签引用，强制删除会同时移除它的全部 {p0} 个标签。",
+                                    p0 = tags.len()
+                                ))
+                                .text_sm()
+                                .text_color(theme.danger);
+                                ui.column().w_fill().gap(2).children(|ui| {
+                                    for tag in tags {
+                                        ui.text(tag)
+                                            .text_sm()
+                                            .mono()
+                                            .w(Sizing::Percent(1.0))
+                                            .text_color(theme.danger);
+                                    }
+                                });
+                            });
+                        });
+                }
                 ui.row().w_fill().gap(8).justify_end().children(|ui| {
                     let cancel = ui.button(tr("取消")).outline().response();
                     let accept = ui
@@ -3249,17 +3413,27 @@ impl CubicApp {
             if confirmed && let Some(action) = action {
                 let command = match action {
                     ConfirmAction::RemoveContainer { id, force } => {
-                        EngineCommand::ContainerAction {
+                        let action = ContainerAction::Remove { force };
+                        self.begin_action(&id, action.clone());
+                        EngineCommand::ContainerAction { id, action }
+                    }
+                    ConfirmAction::RemoveImage { id, .. } => {
+                        self.begin_removal(RemovalKey::Image(id.clone()));
+                        EngineCommand::ImageAction {
                             id,
-                            action: ContainerAction::Remove { force },
+                            action: ImageAction::Remove {
+                                force: remove_image_force,
+                            },
                         }
                     }
-                    ConfirmAction::RemoveImage { id, force } => EngineCommand::ImageAction {
-                        id,
-                        action: ImageAction::Remove { force },
-                    },
-                    ConfirmAction::RemoveNetwork(id) => EngineCommand::RemoveNetwork(id),
-                    ConfirmAction::RemoveVolume(name) => EngineCommand::RemoveVolume(name),
+                    ConfirmAction::RemoveNetwork(id) => {
+                        self.begin_removal(RemovalKey::Network(id.clone()));
+                        EngineCommand::RemoveNetwork(id)
+                    }
+                    ConfirmAction::RemoveVolume(name) => {
+                        self.begin_removal(RemovalKey::Volume(name.clone()));
+                        EngineCommand::RemoveVolume(name)
+                    }
                     ConfirmAction::Prune(target) => EngineCommand::Prune(target),
                 };
                 self.send(command);
