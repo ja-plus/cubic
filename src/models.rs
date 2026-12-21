@@ -11,10 +11,6 @@ pub struct Overview {
     pub os: String,
     pub kernel: String,
     pub storage_driver: String,
-    pub containers: i64,
-    pub running: i64,
-    pub paused: i64,
-    pub stopped: i64,
     pub images: i64,
     pub networks: usize,
     pub volumes: usize,
@@ -233,12 +229,8 @@ pub enum ComposeAction {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum EngineCommand {
-    RefreshAll {
-        all_containers: bool,
-    },
-    RefreshContainers {
-        all: bool,
-    },
+    RefreshAll,
+    RefreshContainers,
     RefreshImages,
     RefreshNetworks,
     RefreshVolumes,

@@ -140,15 +140,15 @@ async fn run(
         streams.insert("daemon-events".to_owned(), handle);
     }
 
-    refresh_all(&docker, true, &events, &waker).await;
+    refresh_all(&docker, &events, &waker).await;
 
     while let Some(command) = commands.recv().await {
         match command {
-            EngineCommand::RefreshAll { all_containers } => {
-                refresh_all(&docker, all_containers, &events, &waker).await;
+            EngineCommand::RefreshAll => {
+                refresh_all(&docker, &events, &waker).await;
             }
-            EngineCommand::RefreshContainers { all } => {
-                refresh_containers(&docker, all, &events, &waker).await;
+            EngineCommand::RefreshContainers => {
+                refresh_containers(&docker, &events, &waker).await;
             }
             EngineCommand::RefreshImages => refresh_images(&docker, &events, &waker).await,
             EngineCommand::RefreshNetworks => refresh_networks(&docker, &events, &waker).await,
@@ -288,7 +288,7 @@ async fn run(
                         error,
                     },
                 );
-                refresh_containers(&docker, true, &events, &waker).await;
+                refresh_containers(&docker, &events, &waker).await;
             }
             EngineCommand::ImageAction { id, action } => {
                 let done = action.clone();
@@ -342,7 +342,7 @@ async fn run(
                             &waker,
                             EngineEvent::Status(tf!("容器已创建：{p0}", p0 = short_id(&id))),
                         );
-                        refresh_containers(&docker, true, &events, &waker).await;
+                        refresh_containers(&docker, &events, &waker).await;
                     }
                     Err(error) => error_event(&events, &waker, tr("创建容器失败"), error),
                 }
@@ -716,7 +716,7 @@ async fn run(
                     }
                     Err(error) => error_event(&events, &waker, tr("清理失败"), error),
                 }
-                refresh_all(&docker, true, &events, &waker).await;
+                refresh_all(&docker, &events, &waker).await;
             }
             EngineCommand::StartLogs(id) => {
                 let key = format!("logs:{id}");
@@ -862,9 +862,9 @@ async fn run(
     }
 }
 
-async fn refresh_all(docker: &Docker, all_containers: bool, events: &EventSender, waker: &Waker) {
+async fn refresh_all(docker: &Docker, events: &EventSender, waker: &Waker) {
     refresh_overview(docker, events, waker).await;
-    refresh_containers(docker, all_containers, events, waker).await;
+    refresh_containers(docker, events, waker).await;
     refresh_images(docker, events, waker).await;
     refresh_networks(docker, events, waker).await;
     refresh_volumes(docker, events, waker).await;
@@ -897,10 +897,6 @@ async fn refresh_overview(docker: &Docker, events: &EventSender, waker: &Waker) 
                 .unwrap_or_else(|| info.operating_system.unwrap_or_default()),
             kernel: info.kernel_version.unwrap_or_default(),
             storage_driver: info.driver.unwrap_or_default(),
-            containers: info.containers.unwrap_or(0),
-            running: info.containers_running.unwrap_or(0),
-            paused: info.containers_paused.unwrap_or(0),
-            stopped: info.containers_stopped.unwrap_or(0),
             images: info.images.unwrap_or(0),
             networks: 0,
             volumes: 0,
@@ -908,8 +904,10 @@ async fn refresh_overview(docker: &Docker, events: &EventSender, waker: &Waker) 
     );
 }
 
-async fn refresh_containers(docker: &Docker, all: bool, events: &EventSender, waker: &Waker) {
-    let options = ListContainersOptionsBuilder::default().all(all).build();
+/// Lists every container, running or not. The UI filters the rows for the "显示全部" toggle and
+/// counts the overview cards from the same list, so the two pages cannot disagree.
+async fn refresh_containers(docker: &Docker, events: &EventSender, waker: &Waker) {
+    let options = ListContainersOptionsBuilder::default().all(true).build();
     match docker.list_containers(Some(options)).await {
         Ok(list) => {
             let items = list.iter().map(map_container).collect();

@@ -517,10 +517,6 @@ impl CubicApp {
                 os: "linux".to_owned(),
                 kernel: "6.8.0-45-generic".to_owned(),
                 storage_driver: "overlay2".to_owned(),
-                containers: 8,
-                running: 4,
-                paused: 1,
-                stopped: 3,
                 images: 9,
                 networks: 3,
                 volumes: 4,
@@ -768,9 +764,7 @@ impl CubicApp {
     }
 
     fn refresh(&self) {
-        self.send(EngineCommand::RefreshAll {
-            all_containers: self.show_all,
-        });
+        self.send(EngineCommand::RefreshAll);
         self.send(EngineCommand::ComposeList);
     }
 
@@ -916,7 +910,7 @@ impl CubicApp {
         }
         self.refresh_pending = false;
         self.last_auto_refresh = Instant::now();
-        self.send(EngineCommand::RefreshContainers { all: self.show_all });
+        self.send(EngineCommand::RefreshContainers);
         match self.page {
             Page::Images => self.send(EngineCommand::RefreshImages),
             Page::Networks => self.send(EngineCommand::RefreshNetworks),
@@ -1049,7 +1043,7 @@ impl CubicApp {
     /// one list, and should do what that list needs.
     fn refresh_page(&self) {
         match self.page {
-            Page::Containers => self.send(EngineCommand::RefreshContainers { all: self.show_all }),
+            Page::Containers => self.send(EngineCommand::RefreshContainers),
             Page::Images => self.send(EngineCommand::RefreshImages),
             Page::Networks => self.send(EngineCommand::RefreshNetworks),
             Page::Volumes => self.send(EngineCommand::RefreshVolumes),
@@ -1183,8 +1177,27 @@ impl CubicApp {
             });
     }
 
+    /// Counts the containers into the overview's three state cards. These come from the same list
+    /// the containers page draws rather than the daemon's `info` counters, which can go stale
+    /// after a container exits.
+    fn container_counts(containers: &[ContainerInfo]) -> (usize, usize, usize) {
+        let mut running = 0;
+        let mut paused = 0;
+        let mut stopped = 0;
+        for container in containers {
+            match container.state.as_str() {
+                "running" | "restarting" => running += 1,
+                "paused" => paused += 1,
+                _ => stopped += 1,
+            }
+        }
+        (running, paused, stopped)
+    }
+
     fn overview_page(&mut self, ui: &mut Ui<'_>) {
         let theme = ui.theme();
+        let containers = self.containers.len();
+        let (running, paused, stopped) = Self::container_counts(&self.containers);
         ui.column().w_fill().p(PAGE_PADDING).gap(16).children(|ui| {
             self.page_header(ui, tr("Docker 概览"), "", |app, ui| {
                 if ui
@@ -1210,28 +1223,16 @@ impl CubicApp {
                 Self::stat_card(
                     ui,
                     tr("容器"),
-                    self.overview.containers,
+                    containers,
                     IconName::Containers,
                     theme.accent,
                 );
-                Self::stat_card(
-                    ui,
-                    tr("运行中"),
-                    self.overview.running,
-                    IconName::Play,
-                    theme.success,
-                );
-                Self::stat_card(
-                    ui,
-                    tr("已暂停"),
-                    self.overview.paused,
-                    IconName::Pause,
-                    theme.warning,
-                );
+                Self::stat_card(ui, tr("运行中"), running, IconName::Play, theme.success);
+                Self::stat_card(ui, tr("已暂停"), paused, IconName::Pause, theme.warning);
                 Self::stat_card(
                     ui,
                     tr("已停止"),
-                    self.overview.stopped,
+                    stopped,
                     IconName::Stop,
                     theme.muted_foreground,
                 );
