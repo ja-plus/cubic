@@ -2358,6 +2358,66 @@ static PHRASES: &[Phrase] = &[
         ],
     ),
     (
+        "删除所有已停止的容器，运行中的容器不受影响。",
+        [
+            "Removes all stopped containers; running containers are left alone.",
+            "停止中のすべてのコンテナを削除します。実行中のコンテナは影響を受けません。",
+            "중지된 모든 컨테이너를 삭제합니다. 실행 중인 컨테이너는 영향을 받지 않습니다.",
+            "Entfernt alle gestoppten Container; laufende Container bleiben unberührt.",
+            "Supprime tous les conteneurs arrêtés ; les conteneurs en cours d'exécution ne sont pas affectés.",
+            "Remove todos os contêineres parados; contêineres em execução não são afetados.",
+            "Удаляет все остановленные контейнеры; работающие контейнеры не затрагиваются.",
+        ],
+    ),
+    (
+        "删除没有标签且未被任何容器（包括已停止容器）使用的悬空镜像；带标签的镜像和它们依赖的中间层会保留。",
+        [
+            "Removes dangling images with no tags that no container (including stopped ones) uses; tagged images and the intermediate layers they depend on are kept.",
+            "タグがなく、どのコンテナ（停止中を含む）にも使用されていないダングリングイメージを削除します。タグ付きイメージとその依存中間レイヤーは保持されます。",
+            "태그가 없고 어떤 컨테이너(중지된 컨테이너 포함)도 사용하지 않는 댕글링 이미지를 삭제합니다. 태그된 이미지와 해당 이미지가 의존하는 중간 레이어는 유지됩니다.",
+            "Entfernt verwaiste Images ohne Tags, die kein Container (auch gestoppte) verwendet; getaggte Images und die von ihnen benötigten Zwischenschichten bleiben erhalten.",
+            "Supprime les images orphelines sans tag qu'aucun conteneur (y compris arrêté) n'utilise ; les images étiquetées et leurs couches intermédiaires sont conservées.",
+            "Remove imagens órfãs sem tag que nenhum contêiner (incluindo os parados) usa; imagens com tag e as camadas intermediárias das quais dependem são mantidas.",
+            "Удаляет висячие образы без тегов, которые не использует ни один контейнер (включая остановленные); образы с тегами и нужные им промежуточные слои сохраняются.",
+        ],
+    ),
+    (
+        "删除没有被任何容器使用的自定义网络；Docker 预定义网络会保留。",
+        [
+            "Removes custom networks that no container uses; Docker's predefined networks are kept.",
+            "どのコンテナにも使用されていないカスタムネットワークを削除します。Docker の定義済みネットワークは保持されます。",
+            "어떤 컨테이너도 사용하지 않는 사용자 지정 네트워크를 삭제합니다. Docker 기본 네트워크는 유지됩니다.",
+            "Entfernt benutzerdefinierte Netzwerke, die kein Container verwendet; die vordefinierten Docker-Netzwerke bleiben erhalten.",
+            "Supprime les réseaux personnalisés qu'aucun conteneur n'utilise ; les réseaux prédéfinis de Docker sont conservés.",
+            "Remove redes personalizadas que nenhum contêiner usa; as redes predefinidas do Docker são mantidas.",
+            "Удаляет пользовательские сети, которые не использует ни один контейнер; предопределённые сети Docker сохраняются.",
+        ],
+    ),
+    (
+        "删除没有被任何容器使用的匿名数据卷；命名数据卷会保留。",
+        [
+            "Removes anonymous volumes that no container uses; named volumes are kept.",
+            "どのコンテナにも使用されていない匿名ボリュームを削除します。名前付きボリュームは保持されます。",
+            "어떤 컨테이너도 사용하지 않는 익명 볼륨을 삭제합니다. 이름이 지정된 볼륨은 유지됩니다.",
+            "Entfernt anonyme Volumes, die kein Container verwendet; benannte Volumes bleiben erhalten.",
+            "Supprime les volumes anonymes qu'aucun conteneur n'utilise ; les volumes nommés sont conservés.",
+            "Remove volumes anônimos que nenhum contêiner usa; volumes nomeados são mantidos.",
+            "Удаляет анонимные тома, которые не использует ни один контейнер; именованные тома сохраняются.",
+        ],
+    ),
+    (
+        "清理已停止的容器、悬空的镜像、未使用的自定义网络和匿名数据卷；运行中的容器、带标签的镜像及其依赖的中间层，以及正在使用的资源都会保留。",
+        [
+            "Prunes stopped containers, dangling images, unused custom networks and anonymous volumes; running containers, tagged images with the intermediate layers they depend on, and resources in use are kept.",
+            "停止中のコンテナ、ダングリングイメージ、未使用のカスタムネットワーク、匿名ボリュームを整理します。実行中のコンテナ、タグ付きイメージとその依存中間レイヤー、使用中のリソースは保持されます。",
+            "중지된 컨테이너, 댕글링 이미지, 사용하지 않는 사용자 지정 네트워크 및 익명 볼륨을 정리합니다. 실행 중인 컨테이너, 태그된 이미지와 해당 이미지가 의존하는 중간 레이어, 사용 중인 리소스는 유지됩니다.",
+            "Bereinigt gestoppte Container, verwaiste Images, nicht verwendete benutzerdefinierte Netzwerke und anonyme Volumes; laufende Container, getaggte Images samt benötigter Zwischenschichten und verwendete Ressourcen bleiben erhalten.",
+            "Nettoie les conteneurs arrêtés, les images orphelines, les réseaux personnalisés inutilisés et les volumes anonymes ; les conteneurs en cours d'exécution, les images étiquetées avec leurs couches intermédiaires et les ressources utilisées sont conservés.",
+            "Limpa contêineres parados, imagens órfãs, redes personalizadas não utilizadas e volumes anônimos; contêineres em execução, imagens com tag com suas camadas intermediárias e recursos em uso são mantidos.",
+            "Очищает остановленные контейнеры, висячие образы, неиспользуемые пользовательские сети и анонимные тома; работающие контейнеры, образы с тегами с нужными им промежуточными слоями и используемые ресурсы сохраняются.",
+        ],
+    ),
+    (
         "清理未使用资源？",
         [
             "Prune unused resources?",

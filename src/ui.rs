@@ -2780,6 +2780,23 @@ impl CubicApp {
         });
     }
 
+    /// What a prune of the given target removes, and what it leaves alone.
+    fn prune_description(target: PruneTarget) -> &'static str {
+        match target {
+            PruneTarget::Containers => tr("删除所有已停止的容器，运行中的容器不受影响。"),
+            PruneTarget::Images => tr(
+                "删除没有标签且未被任何容器（包括已停止容器）使用的悬空镜像；带标签的镜像和它们依赖的中间层会保留。",
+            ),
+            PruneTarget::Networks => {
+                tr("删除没有被任何容器使用的自定义网络；Docker 预定义网络会保留。")
+            }
+            PruneTarget::Volumes => tr("删除没有被任何容器使用的匿名数据卷；命名数据卷会保留。"),
+            PruneTarget::All => tr(
+                "清理已停止的容器、悬空的镜像、未使用的自定义网络和匿名数据卷；运行中的容器、带标签的镜像及其依赖的中间层，以及正在使用的资源都会保留。",
+            ),
+        }
+    }
+
     fn dialogs(&mut self, ui: &mut Ui<'_>) {
         Self::dialog(ui, "create-container", tr("新建容器"), |ui| {
             ui.scroll().w_fill().h(480).children(|ui| {
@@ -3174,6 +3191,9 @@ impl CubicApp {
             };
             let mut confirmed = false;
             Self::dialog(ui, "confirm", title, |ui| {
+                if let Some(ConfirmAction::Prune(target)) = &self.confirm {
+                    ui.text(Self::prune_description(*target)).text_sm();
+                }
                 ui.text(tr("此操作不可撤销。")).muted();
                 if let Some(items) = &blocked_items {
                     let theme = ui.theme();
