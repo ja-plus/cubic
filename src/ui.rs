@@ -8,7 +8,7 @@ use crate::system_theme::SystemTheme;
 use crate::tf;
 use cpui::{
     App, Appearance, Bitmap, Color, FileDialog, Font, FontWeight, IconName, Key, Sizing, TableRow,
-    Tone, Ui,
+    Theme, Tone, Ui,
 };
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -3473,14 +3473,12 @@ impl App for CubicApp {
         self.maybe_auto_refresh(ui);
         self.remember_window_size(ui);
 
-        // Docker's blue, so the whole interface reads as one product.
-        let theme = ui.theme();
-        let accent = Color::hex(if theme.is_dark() {
-            ACCENT_DARK
-        } else {
-            ACCENT_LIGHT
-        });
-        ui.set_theme(theme.with_accent(accent));
+        // Docker's blue, so the whole interface reads as one product. Both themes keep it,
+        // so switching between light and dark picks the right accent.
+        ui.set_themes(
+            Theme::light().with_accent(Color::hex(ACCENT_LIGHT)),
+            Theme::dark().with_accent(Color::hex(ACCENT_DARK)),
+        );
 
         ui.menu_bar().children(|ui| {
             ui.menu(tr("操作")).children(|ui| {
