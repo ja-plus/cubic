@@ -186,8 +186,19 @@ enum ContainerRowAction {
 
 #[derive(Debug, Clone)]
 enum ConfirmAction {
-    RemoveContainer { id: String, force: bool },
-    RemoveImage { id: String, force: bool },
+    RemoveContainer {
+        id: String,
+        force: bool,
+    },
+    RemoveImage {
+        id: String,
+        force: bool,
+    },
+    RemoveImageWithContainers {
+        id: String,
+        force: bool,
+        containers: Vec<ContainerInfo>,
+    },
     RemoveNetwork(String),
     RemoveVolume(String),
     Prune(PruneTarget),
@@ -843,9 +854,24 @@ impl CubicApp {
                     self.pending_actions.remove(&id);
                 }
                 EngineEvent::ImageActionDone { id, action, .. } => {
-                    if matches!(action, ImageAction::Remove { .. }) {
+                    if matches!(
+                        action,
+                        ImageAction::Remove { .. } | ImageAction::RemoveWithContainers { .. }
+                    ) {
                         self.pending_removals.remove(&RemovalKey::Image(id));
                     }
+                }
+                EngineEvent::ImageInUse {
+                    id,
+                    force,
+                    containers,
+                } => {
+                    self.confirm = Some(ConfirmAction::RemoveImageWithContainers {
+                        id,
+                        force,
+                        containers,
+                    });
+                    self.dialog_request = Some("confirm".to_owned());
                 }
                 EngineEvent::NetworkActionDone { id, .. } => {
                     self.pending_removals.remove(&RemovalKey::Network(id));
@@ -3288,6 +3314,12 @@ impl CubicApp {
                 .filter(|children| !children.is_empty()),
             _ => None,
         };
+        let blocked_containers = match &self.confirm {
+            Some(ConfirmAction::RemoveImageWithContainers { containers, .. }) => {
+                Some(containers.clone())
+            }
+            _ => None,
+        };
         let blocked_items = blocked_children.as_ref().map(|children| {
             children
                 .iter()
@@ -3326,6 +3358,9 @@ impl CubicApp {
                     } else {
                         tr("删除镜像？")
                     }
+                }
+                Some(ConfirmAction::RemoveImageWithContainers { .. }) => {
+                    tr("删除镜像并删除依赖的容器？")
                 }
                 Some(ConfirmAction::RemoveNetwork(_)) => tr("删除网络？"),
                 Some(ConfirmAction::RemoveVolume(_)) => tr("删除数据卷？"),
@@ -3367,6 +3402,45 @@ impl CubicApp {
                             });
                         });
                 }
+                if let Some(containers) = &blocked_containers {
+                    let theme = ui.theme();
+                    ui.row()
+                        .w_fill()
+                        .items_start()
+                        .gap(8)
+                        .px(10)
+                        .py(8)
+                        .rounded(8)
+                        .bg(theme.danger.alpha(0.1))
+                        .children(|ui| {
+                            ui.icon(IconName::Error).size(15).text_color(theme.danger);
+                            ui.column().w_fill().gap(6).children(|ui| {
+                                ui.text(tr(
+                                    "该镜像被以下已停止的容器使用，无法直接删除。确认后将先删除这些容器，再删除镜像。",
+                                ))
+                                .text_sm()
+                                .text_color(theme.danger);
+                                ui.column().w_fill().gap(2).children(|ui| {
+                                    for container in containers {
+                                        ui.row().w_fill().items_center().gap(6).children(|ui| {
+                                            ui.icon(IconName::Containers)
+                                                .size(13)
+                                                .text_color(theme.danger);
+                                            ui.text(&container.name)
+                                                .text_sm()
+                                                .text_color(theme.danger)
+                                                .truncate()
+                                                .w_fill();
+                                            ui.text(short_id(&container.id))
+                                                .text_sm()
+                                                .mono()
+                                                .text_color(theme.danger);
+                                        });
+                                    }
+                                });
+                            });
+                        });
+                }
                 if let Some(tags) = &remove_image_tags {
                     let theme = ui.theme();
                     ui.row()
@@ -3400,8 +3474,13 @@ impl CubicApp {
                 }
                 ui.row().w_fill().gap(8).justify_end().children(|ui| {
                     let cancel = ui.button(tr("取消")).outline().response();
+                    let accept_label = if blocked_containers.is_some() {
+                        tr("一并删除")
+                    } else {
+                        tr("确认")
+                    };
                     let accept = ui
-                        .button(tr("确认"))
+                        .button(accept_label)
                         .danger()
                         .disabled(blocked_children.is_some())
                         .clicked();
@@ -3436,6 +3515,23 @@ impl CubicApp {
                             },
                         }
                     }
+                    ConfirmAction::RemoveImageWithContainers {
+                        id,
+                        force,
+                        containers,
+                    } => {
+                        self.begin_removal(RemovalKey::Image(id.clone()));
+                        EngineCommand::ImageAction {
+                            id,
+                            action: ImageAction::RemoveWithContainers {
+                                force,
+                                containers: containers
+                                    .into_iter()
+                                    .map(|container| container.id)
+                                    .collect(),
+                            },
+                        }
+                    }
                     ConfirmAction::RemoveNetwork(id) => {
                         self.begin_removal(RemovalKey::Network(id.clone()));
                         EngineCommand::RemoveNetwork(id)
@@ -3460,14 +3556,14 @@ impl App for CubicApp {
         self.system_theme.watch(ui.waker());
         self.apply_appearance(ui);
         self.ensure_engine(ui);
-        if let Some(key) = self.dialog_request.take() {
-            ui.open_dialog(key);
-        }
         if self.page != self.page_drawn {
             self.page_drawn = self.page;
             self.search.clear();
         }
         self.drain_events();
+        if let Some(key) = self.dialog_request.take() {
+            ui.open_dialog(key);
+        }
         self.maybe_auto_refresh(ui);
         self.remember_window_size(ui);
 

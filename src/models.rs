@@ -174,8 +174,18 @@ impl ContainerAction {
 
 #[derive(Debug, Clone)]
 pub enum ImageAction {
-    Remove { force: bool },
-    Tag { repository: String, tag: String },
+    Remove {
+        force: bool,
+    },
+    /// Delete the containers using the image, then delete the image itself.
+    RemoveWithContainers {
+        force: bool,
+        containers: Vec<String>,
+    },
+    Tag {
+        repository: String,
+        tag: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -326,6 +336,13 @@ pub enum EngineEvent {
         id: String,
         action: ImageAction,
         error: Option<String>,
+    },
+    /// Docker refused to remove `id` because stopped containers still use it. The page asks the
+    /// user whether those containers may be removed first.
+    ImageInUse {
+        id: String,
+        force: bool,
+        containers: Vec<ContainerInfo>,
     },
     /// Removing a network has finished, whether it worked or not.
     NetworkActionDone {

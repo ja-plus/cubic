@@ -292,6 +292,7 @@ async fn run(
             }
             EngineCommand::ImageAction { id, action } => {
                 let done = action.clone();
+                let mut refresh_containers_after = false;
                 let result = match action {
                     ImageAction::Remove { force } => {
                         let options = RemoveImageOptionsBuilder::default().force(force).build();
@@ -299,6 +300,10 @@ async fn run(
                             .remove_image(&id, Some(options), None)
                             .await
                             .map(|_| ())
+                    }
+                    ImageAction::RemoveWithContainers { force, containers } => {
+                        refresh_containers_after = true;
+                        remove_image_with_containers(&docker, &id, force, &containers).await
                     }
                     ImageAction::Tag { repository, tag } => {
                         let options = TagImageOptionsBuilder::default()
@@ -320,8 +325,26 @@ async fn run(
                     }
                     Err(error) => {
                         let message = error.to_string();
-                        error_event(&events, &waker, tr("镜像操作失败"), &message);
-                        Some(message)
+                        if let ImageAction::Remove { force } = &done
+                            && stopped_container_conflict(&message)
+                            && let Some(containers) =
+                                stopped_containers_using(&docker, &id, &message).await
+                            && !containers.is_empty()
+                        {
+                            emit(
+                                &events,
+                                &waker,
+                                EngineEvent::ImageInUse {
+                                    id: id.clone(),
+                                    force: *force,
+                                    containers,
+                                },
+                            );
+                            None
+                        } else {
+                            error_event(&events, &waker, tr("镜像操作失败"), &message);
+                            Some(message)
+                        }
                     }
                 };
                 emit(
@@ -333,6 +356,9 @@ async fn run(
                         error,
                     },
                 );
+                if refresh_containers_after {
+                    refresh_containers(&docker, &events, &waker).await;
+                }
             }
             EngineCommand::CreateContainer(params) => {
                 match create_container(&docker, params).await {
@@ -945,6 +971,94 @@ async fn refresh_images(docker: &Docker, events: &EventSender, waker: &Waker) {
     }
 }
 
+/// Whether Docker refused an image removal because a stopped container still uses the image.
+fn stopped_container_conflict(message: &str) -> bool {
+    message.to_ascii_lowercase().contains("stopped container")
+}
+
+/// The container id Docker named in a "stopped container" conflict, when the message carries one.
+fn conflict_container_id(message: &str) -> Option<&str> {
+    let lowered = message.to_ascii_lowercase();
+    let marker = "stopped container";
+    let at = lowered.find(marker)?;
+    let rest =
+        message[at + marker.len()..].trim_start_matches(|ch: char| !ch.is_ascii_alphanumeric());
+    let end = rest
+        .find(|ch: char| !ch.is_ascii_alphanumeric())
+        .unwrap_or(rest.len());
+    let id = &rest[..end];
+    (id.len() >= 12).then_some(id)
+}
+
+fn is_stopped_container(container: &ContainerSummary) -> bool {
+    let state = container
+        .state
+        .map(|state| state.to_string())
+        .unwrap_or_default();
+    !matches!(
+        state.as_str(),
+        "running" | "paused" | "restarting" | "removing" | "stopping"
+    )
+}
+
+/// Lists the stopped containers that use `image_id`, matching the image's container id when the
+/// daemon reports it and otherwise the container id named in Docker's conflict message.
+async fn stopped_containers_using(
+    docker: &Docker,
+    image_id: &str,
+    message: &str,
+) -> Option<Vec<ContainerInfo>> {
+    let options = ListContainersOptionsBuilder::default().all(true).build();
+    let list = docker.list_containers(Some(options)).await.ok()?;
+    let target = short_id(image_id);
+    let conflict_id = conflict_container_id(message);
+    let containers = list
+        .iter()
+        .filter(|container| is_stopped_container(container))
+        .filter(|container| {
+            let same_image = container
+                .image_id
+                .as_deref()
+                .is_some_and(|id| short_id(id) == target);
+            let named_in_conflict = conflict_id.is_some_and(|id| {
+                container
+                    .id
+                    .as_deref()
+                    .is_some_and(|container_id| short_id(container_id) == short_id(id))
+            });
+            same_image || named_in_conflict
+        })
+        .map(map_container)
+        .collect();
+    Some(containers)
+}
+
+async fn remove_image_with_containers(
+    docker: &Docker,
+    image_id: &str,
+    force: bool,
+    containers: &[String],
+) -> Result<(), bollard::errors::Error> {
+    for container in containers {
+        let options = RemoveContainerOptionsBuilder::default()
+            .force(false)
+            .v(true)
+            .build();
+        match docker.remove_container(container, Some(options)).await {
+            Ok(()) => {}
+            Err(bollard::errors::Error::DockerResponseServerError {
+                status_code: 404, ..
+            }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let options = RemoveImageOptionsBuilder::default().force(force).build();
+    docker
+        .remove_image(image_id, Some(options), None)
+        .await
+        .map(|_| ())
+}
+
 async fn refresh_networks(docker: &Docker, events: &EventSender, waker: &Waker) {
     match docker.list_networks(None).await {
         Ok(list) => {
@@ -1538,6 +1652,22 @@ fn compose_action_name(action: &ComposeAction) -> &'static str {
         ComposeAction::Ps => "ps",
         ComposeAction::Pull => "pull",
         ComposeAction::Config => "config",
+    }
+}
+
+#[cfg(test)]
+mod image_tests {
+    use super::*;
+
+    #[test]
+    fn detects_stopped_container_conflict_and_container_id() {
+        let message = "Docker responded with status code 409: conflict: unable to delete 28c78786d96a (must be forced) - image is being used by stopped container 846446f1570e";
+        assert!(stopped_container_conflict(message));
+        assert_eq!(conflict_container_id(message), Some("846446f1570e"));
+        assert!(!stopped_container_conflict(
+            "Docker responded with status code 404: No such image"
+        ));
+        assert_eq!(conflict_container_id("No such image"), None);
     }
 }
 

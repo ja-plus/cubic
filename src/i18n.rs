@@ -2358,6 +2358,30 @@ static PHRASES: &[Phrase] = &[
         ],
     ),
     (
+        "删除镜像并删除依赖的容器？",
+        [
+            "Remove the image and its dependent containers?",
+            "イメージと依存するコンテナを削除しますか？",
+            "이미지와 종속된 컨테이너를 삭제할까요?",
+            "Image und abhängige Container entfernen?",
+            "Supprimer l'image et les conteneurs qui en dépendent ?",
+            "Remover a imagem e os contêineres dependentes?",
+            "Удалить образ и зависящие от него контейнеры?",
+        ],
+    ),
+    (
+        "该镜像被以下已停止的容器使用，无法直接删除。确认后将先删除这些容器，再删除镜像。",
+        [
+            "This image is used by the following stopped containers, so it cannot be deleted directly. Confirming will delete these containers first, then the image.",
+            "このイメージは次の停止中のコンテナで使用されているため、直接削除できません。確認すると、これらのコンテナを削除してからイメージを削除します。",
+            "이 이미지는 다음 중지된 컨테이너에서 사용 중이므로 바로 삭제할 수 없습니다. 확인하면 이 컨테이너들을 먼저 삭제한 뒤 이미지를 삭제합니다.",
+            "Dieses Image wird von den folgenden gestoppten Containern verwendet und kann nicht direkt entfernt werden. Nach der Bestätigung werden zuerst diese Container und dann das Image entfernt.",
+            "Cette image est utilisée par les conteneurs arrêtés suivants et ne peut pas être supprimée directement. La confirmation supprimera d'abord ces conteneurs, puis l'image.",
+            "Esta imagem está sendo usada pelos seguintes contêineres parados e não pode ser removida diretamente. Ao confirmar, estes contêineres serão removidos primeiro e depois a imagem.",
+            "Этот образ используется следующими остановленными контейнерами и не может быть удалён напрямую. После подтверждения сначала будут удалены эти контейнеры, а затем образ.",
+        ],
+    ),
+    (
         "删除网络？",
         [
             "Remove the network?",
@@ -2487,6 +2511,18 @@ static PHRASES: &[Phrase] = &[
             "Confirmer",
             "Confirmar",
             "Подтвердить",
+        ],
+    ),
+    (
+        "一并删除",
+        [
+            "Remove All",
+            "まとめて削除",
+            "함께 삭제",
+            "Alle entfernen",
+            "Tout supprimer",
+            "Remover tudo",
+            "Удалить всё",
         ],
     ),
     (
