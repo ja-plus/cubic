@@ -92,9 +92,9 @@ XDG_CONFIG_HOME=/tmp/cubic-lang-en CUBIC_LANG=en CUBIC_SAMPLE=1 \
 
 These cost real debugging time; they are not bugs in this app.
 
-- `Theme::with_accent` now chooses white or black for text on the accent by contrast. A mid-tone
-  accent therefore reads differently from 0.2; re-check buttons and badges after changing
-  `ACCENT_LIGHT` or `ACCENT_DARK`.
+- `Theme::with_accent` chooses white or black for text on the accent by contrast. A mid-tone
+  accent therefore gets black text; use the native `Theme::light()` and `Theme::dark()` accents
+  rather than overriding the accent.
 - `ui.progress` takes `impl Into<Option<f64>>`: a fraction draws as before, `None` draws an
   indeterminate bar.
 

@@ -16,9 +16,6 @@ use std::fmt::Display;
 use std::sync::{OnceLock, mpsc::Receiver};
 use std::time::{Duration, Instant};
 
-/// Docker's blue, as the accent of both themes.
-const ACCENT_LIGHT: u32 = 0x0284c7;
-const ACCENT_DARK: u32 = 0x38bdf8;
 /// The room a table keeps inside its frame and between two columns.
 const COLUMN_GAP: f32 = 12.0;
 const ACTION_COLUMN_WIDTH: f32 = 48.0;
@@ -1056,9 +1053,9 @@ impl CubicApp {
         let theme = ui.theme();
         // The rail paints the fill of its rows from the theme's muted, which is also the colour
         // of the rail itself: a muted row on a muted rail would not show, neither under the
-        // pointer nor on the current page. The rows are drawn with a deeper shade instead.
-        let rows = cpui::Theme {
-            muted: theme.muted.mix(theme.foreground, 0.18),
+        // pointer nor on the current page. The rows use the strong border colour instead.
+        let rows = Theme {
+            muted: theme.border_strong,
             ..theme
         };
         ui.column().w(208).h_fill().bg(theme.muted).children(|ui| {
@@ -1241,28 +1238,28 @@ impl CubicApp {
                     tr("镜像"),
                     self.overview.images,
                     IconName::Layers,
-                    Color::hex(0x8b5cf6),
+                    theme.accent,
                 );
                 Self::stat_card(
                     ui,
                     tr("网络"),
                     self.overview.networks,
                     IconName::Globe,
-                    Color::hex(0x0d9488),
+                    theme.accent,
                 );
                 Self::stat_card(
                     ui,
                     tr("数据卷"),
                     self.overview.volumes,
                     IconName::Database,
-                    Color::hex(0xe11d48),
+                    theme.accent,
                 );
                 Self::stat_card(
                     ui,
                     "Compose",
                     self.compose_projects.len(),
                     IconName::Package,
-                    Color::hex(0xf97316),
+                    theme.accent,
                 );
             });
 
@@ -3473,13 +3470,6 @@ impl App for CubicApp {
         self.drain_events();
         self.maybe_auto_refresh(ui);
         self.remember_window_size(ui);
-
-        // Docker's blue, so the whole interface reads as one product. Both themes keep it,
-        // so switching between light and dark picks the right accent.
-        ui.set_themes(
-            Theme::light().with_accent(Color::hex(ACCENT_LIGHT)),
-            Theme::dark().with_accent(Color::hex(ACCENT_DARK)),
-        );
 
         ui.menu_bar().children(|ui| {
             ui.menu(tr("操作")).children(|ui| {
